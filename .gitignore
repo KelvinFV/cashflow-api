@@ -33,3 +33,6 @@ dist/
 # Extratos reais: nunca vão para o repositório
 *.ofx
 extratos/
+
+# Regras locais do Claude Code
+/CLAUDE.md
