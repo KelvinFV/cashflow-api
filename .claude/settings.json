@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git tag *)",
+      "PowerShell(git commit *)",
+      "PowerShell(git push *)",
+      "PowerShell(git tag *)",
+      "Read(./extratos/**)",
+      "Read(./.env)",
+      "Read(./**/.env)"
+    ]
+  }
+}
