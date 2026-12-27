@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.auth;
 
+import com.kelvinfv.cashflow.comum.LimiteDoCorpo;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -91,6 +92,8 @@ public class SegurancaConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilter(filtroCors(origens, erros))
+                // Depois do CORS, para o frontend conseguir ler o 413; antes da autenticação, que pode ler o corpo.
+                .addFilterAfter(new LimiteDoCorpo(erros), CorsFilter.class)
                 .authorizeHttpRequests(rotas -> rotas
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/cadastro", "/api/auth/login").permitAll()

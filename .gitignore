@@ -29,6 +29,8 @@ dist/
 
 # Segredos locais
 .env
+.env.*
+!.env.example
 
 # Extratos reais: nunca vão para o repositório
 *.ofx
@@ -36,3 +38,6 @@ extratos/
 
 # Regras locais do Claude Code
 /CLAUDE.md
+
+# Preferências do editor
+.vscode/
