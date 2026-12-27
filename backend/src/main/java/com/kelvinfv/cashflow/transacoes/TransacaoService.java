@@ -95,6 +95,13 @@ public class TransacaoService {
         return salvar(transacao);
     }
 
+    @Transactional
+    public void excluir(Long id, Long usuarioId) {
+        if (transacoes.excluir(id, usuarioId) == 0) {
+            throw naoEncontrada();
+        }
+    }
+
     private static void validar(TransacaoFiltro filtro) {
         validarData("de", filtro.de());
         validarData("ate", filtro.ate());

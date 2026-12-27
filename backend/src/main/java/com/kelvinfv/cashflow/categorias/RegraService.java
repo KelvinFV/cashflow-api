@@ -70,15 +70,15 @@ public class RegraService {
     }
 
     /**
-     * Transações em que nenhuma regra casa ficam como estão, mesmo que já tenham categoria. Uma por vez por
-     * usuário e com tempo limitado, para pedidos repetidos não ocuparem todas as conexões.
+     * Transações em que nenhuma regra casa ficam como estão, mesmo que já tenham categoria. Só uma reaplicação
+     * por usuário roda de cada vez, e com tempo limitado. As outras escritas que esperam por ela desistem pelo
+     * lock_timeout das conexões (application.yml).
      */
     @Transactional
     public ReaplicacaoResponse reaplicar(Long usuarioId) {
         if (!regras.reservarReaplicacao(usuarioId)) {
             throw new ConflitoException("Já existe uma reaplicação de regras em andamento. Aguarde ela terminar.");
         }
-        regras.limitarEsperaPorBloqueio();
         regras.limitarTempo(MAXIMO_MS_REAPLICACAO);
         regras.bloquearCategorias(usuarioId);
         regras.limitarTempo(MAXIMO_MS_REAPLICACAO);

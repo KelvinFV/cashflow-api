@@ -88,6 +88,13 @@ Cada usuário pode ter até 200 regras. Só uma reaplicação por usuário roda 
 - **Motivo:** a reaplicação compara cada transação com cada regra. Sem limites, um único usuário poderia ocupar todas as conexões do banco e derrubar a API para os outros.
 - **Custo:** quem precisar de mais de 200 regras terá de juntar ou excluir algumas.
 
+## Espera máxima de 2 segundos por bloqueio no banco
+
+Toda conexão da API é aberta com `lock_timeout` de 2 segundos. Quem espera mais que isso por um bloqueio recebe 409. As migrations têm 30 segundos, definidos em `beforeEachMigrate.sql`.
+
+- **Motivo:** quem espera também ocupa uma conexão. Sem o limite, várias escritas paradas atrás de uma reaplicação de regras poderiam esgotar as conexões da API.
+- **Custo:** uma escrita feita durante uma reaplicação demorada pode falhar, e é preciso tentar de novo. O limite vale para cada bloqueio, não para a requisição inteira. Ele fica na sessão do banco, então o deploy precisa da conexão direta, e não de um pooler em modo transação, que troca de sessão entre uma transação e outra.
+
 ## Descrição original guardada
 
 A transação guarda a descrição do lançamento, que nunca muda, além da atual, que pode ser editada.
@@ -107,14 +114,14 @@ Uma transação sem categoria tem `categoria_id` nulo. Não existe uma categoria
 Excluir uma categoria deixa as transações dela sem categoria e apaga as regras dela. As transações soltas voltam a aceitar regras, mesmo as que tinham sido categorizadas à mão. Já uma conta com transações não pode ser excluída: a resposta é 409.
 
 - **Motivo:** a categoria é só uma classificação, e a transação continua válida sem ela. Sem a conta, o histórico se perderia.
-- **Custo:** excluir uma categoria não tem volta. E, como ainda não há exclusão de transações, uma conta que já tem alguma não pode mais ser excluída.
+- **Custo:** excluir uma categoria não tem volta. Para excluir uma conta em uso, é preciso antes excluir as transações dela, uma a uma.
 
 ## Edição sem controle de versão
 
-A edição substitui a descrição e a categoria. Se a tela estiver com dados antigos, salvar pode trocar por "Sem categoria" uma categoria que as regras acabaram de atribuir, e essa escolha passa a contar como manual.
+Na API, a edição substitui a descrição e a categoria. Com dados antigos, ela pode trocar por "Sem categoria" uma categoria que as regras acabaram de atribuir. Para evitar isso, a tela busca a categoria atual logo antes de salvar, quando a pessoa não mexeu nela.
 
 - **Motivo:** o app é de uso individual, e essa coincidência é rara. A alternativa seria um controle de versão, com 409 quando os dados estivessem desatualizados.
-- **Custo:** quando acontece, não há aviso, e é preciso escolher a categoria de novo.
+- **Custo:** sobra um intervalo curto entre buscar e salvar. Se acontecer, não há aviso, e é preciso escolher a categoria de novo.
 
 ## Listagens sem paginação, menos a de transações
 
@@ -129,6 +136,34 @@ Um filtro recusa com 413 qualquer corpo acima de 64 KB. Ele fica depois do CORS 
 
 - **Motivo:** as rotas de cadastro e login são públicas. Sem o limite, qualquer pessoa poderia mandar corpos enormes e ocupar a memória.
 - **Custo:** até 64 KB de cada requisição ficam em memória. A importação de CSV vai precisar de um limite próprio.
+
+## Token em sessionStorage
+
+O frontend guarda o token e os dados do usuário no `sessionStorage` do navegador.
+
+- **Motivo:** a sessão resiste a recarregar a página e some ao fechar a aba.
+- **Custo:** um ataque de XSS poderia ler o token. Além disso, projetos publicados no mesmo domínio `github.io` compartilham a origem, então o código de outro projeto aberto na mesma aba também poderia lê-lo.
+
+## HashRouter e base /cashflow-api/
+
+As rotas das telas ficam depois do `#`, e o Vite gera os arquivos para o caminho `/cashflow-api/`.
+
+- **Motivo:** o GitHub Pages, destino planejado, publica o projeto em uma subpasta e só serve arquivos. Sem o `#`, recarregar uma tela interna daria 404.
+- **Custo:** os endereços ficam menos limpos, e a base precisa mudar se o repositório mudar de nome.
+
+## CSS próprio, sem biblioteca de interface
+
+O visual fica em três arquivos, em `frontend/src/estilos`.
+
+- **Motivo:** são poucas telas e componentes. Há menos dependências para atualizar e controle total do visual.
+- **Custo:** diálogos, formulários, acessibilidade e adaptação ao celular são responsabilidade do projeto.
+
+## Reais convertidos para centavos como texto
+
+A tela lê `25,90` ou `1.234,56` como texto e junta os dígitos em centavos inteiros, sem passar por número decimal. A divisão por 100 só acontece ao exibir.
+
+- **Motivo:** ponto flutuante pode errar um centavo na conversão.
+- **Custo:** o formato aceito é estrito. Centavos só com vírgula: `25.90` é recusado, com uma mensagem que mostra o formato certo.
 
 ## Subagentes do Claude Code com papéis separados
 

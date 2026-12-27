@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,4 +27,9 @@ public interface TransacaoRepository extends JpaRepository<Transacao, Long>, Jpa
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transacao t where t.id = :id and t.usuarioId = :usuarioId")
     Optional<Transacao> buscarParaEditar(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
+
+    /** Um único DELETE, para que duas exclusões simultâneas deem 204 e 404, sem erro de concorrência. */
+    @Modifying
+    @Query("delete from Transacao t where t.id = :id and t.usuarioId = :usuarioId")
+    int excluir(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
 }

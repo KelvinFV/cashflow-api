@@ -29,11 +29,6 @@ public interface RegraRepository extends JpaRepository<Regra, Long> {
     @Query(nativeQuery = true, value = "select pg_try_advisory_xact_lock(:usuarioId)")
     boolean reservarReaplicacao(@Param("usuarioId") Long usuarioId);
 
-    /** Vale só até o fim da transação (set local). */
-    @Modifying
-    @Query(nativeQuery = true, value = "set local lock_timeout = '2s'")
-    void limitarEsperaPorBloqueio();
-
     /**
      * Dá ao próximo comando só o tempo que resta à transação, contado desde o início dela (now()). O true final é
      * o "local" do set_config: o limite não passa para quem usar a conexão depois. Devolve o limite, em texto.

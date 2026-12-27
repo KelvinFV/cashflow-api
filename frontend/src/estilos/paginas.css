@@ -1,0 +1,361 @@
+/* Estrutura */
+.app {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.pular {
+  position: fixed;
+  z-index: 30;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.625rem 1rem;
+  border-radius: var(--raio);
+  background: var(--superficie);
+  transform: translateY(-200%);
+}
+
+.pular:focus {
+  transform: none;
+}
+
+.lateral {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  height: 100dvh;
+  padding: 1.75rem 1rem 1.25rem;
+  background: var(--capa);
+  color: var(--capa-tinta);
+}
+
+.lateral :focus-visible,
+.acesso-capa :focus-visible {
+  outline-color: var(--capa-destaque);
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.75rem;
+  font-family: var(--fonte-titulo);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.marca-entrada {
+  fill: var(--capa-destaque);
+}
+
+.marca-saida {
+  fill: var(--capa-tinta);
+}
+
+.lateral nav ul {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.lateral nav a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: var(--raio);
+  color: var(--capa-suave);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.lateral nav a:hover {
+  color: var(--capa-tinta);
+}
+
+.lateral nav a[aria-current='page'] {
+  background: var(--capa-realce);
+  color: var(--capa-tinta);
+}
+
+.usuario {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  margin-top: auto;
+  padding: 0 0.75rem;
+}
+
+.usuario-nome {
+  max-width: 100%;
+  color: var(--capa-suave);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usuario-sair {
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--capa-tinta);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.app > main {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 76rem;
+  padding: 2.5rem 2.5rem 4rem;
+}
+
+.app > main > * {
+  min-width: 0;
+}
+
+/* A região de status existe mesmo vazia; sem isto, ela somaria um espaço à página. */
+.app > main > [role='status']:empty {
+  margin-top: -1.25rem;
+}
+
+.cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.cabecalho p {
+  max-width: 60ch;
+  margin-top: 0.375rem;
+  color: var(--tinta-suave);
+}
+
+/* Filtros */
+.filtros-alternar {
+  display: none;
+}
+
+.filtros-campos {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) repeat(4, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.filtros-limpar {
+  justify-self: start;
+  margin-left: -0.5rem;
+}
+
+.resultado {
+  scroll-margin-top: 1rem;
+}
+
+.reaplicar {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.reaplicar > p:first-child {
+  color: var(--tinta-suave);
+}
+
+/* Entrar e cadastrar */
+.acesso {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  min-height: 100dvh;
+}
+
+.acesso-capa {
+  display: flex;
+  flex-direction: column;
+  padding: 2.5rem clamp(1.5rem, 5vw, 4rem);
+  background: var(--capa);
+  color: var(--capa-tinta);
+}
+
+.acesso-capa .marca {
+  padding: 0;
+}
+
+.acesso-frase {
+  max-width: 14ch;
+  margin: auto 0 2.5rem;
+  font-family: var(--fonte-titulo);
+  font-size: clamp(2rem, 3.6vw, 3.25rem);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.acesso-exemplo {
+  max-width: 28rem;
+  margin-bottom: auto;
+  color: var(--capa-suave);
+}
+
+.acesso-exemplo li {
+  display: grid;
+  grid-template-columns: 1fr 9rem;
+  border-top: 1px solid var(--capa-realce);
+}
+
+.acesso-exemplo span {
+  padding: 0.625rem 0;
+}
+
+.acesso-exemplo span:last-child {
+  border-left: 3px double var(--filete);
+  color: var(--capa-tinta);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.acesso-formulario {
+  display: grid;
+  align-content: center;
+  gap: 1.5rem;
+  width: min(100%, 27rem);
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
+}
+
+.acesso-troca {
+  color: var(--tinta-suave);
+}
+
+@media (max-width: 75rem) {
+  .filtros-campos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .filtros-texto {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 60rem) {
+  .filtros-campos {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 48rem) {
+  .app {
+    display: block;
+  }
+
+  /* Vira a barra de cima; a navegação vai para o pé da tela, perto do polegar. */
+  .lateral {
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: auto;
+    padding: 0.625rem 1rem;
+  }
+
+  .lateral .marca {
+    padding: 0;
+  }
+
+  .lateral nav {
+    position: fixed;
+    z-index: 10;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 0.375rem 0.375rem calc(0.375rem + env(safe-area-inset-bottom));
+    background: var(--capa);
+  }
+
+  .lateral nav ul {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .lateral nav a {
+    justify-content: center;
+    padding: 0;
+    font-size: 0.875rem;
+  }
+
+  .usuario {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .app > main {
+    padding: 1.5rem 1rem 6rem;
+  }
+
+  .cabecalho-acoes,
+  .cabecalho-acoes .botao {
+    width: 100%;
+  }
+
+  .filtros-alternar {
+    display: inline-flex;
+    width: 100%;
+  }
+
+  .filtros-campos {
+    display: none;
+    margin-top: 1rem;
+  }
+
+  .filtros-expandidos .filtros-campos {
+    display: grid;
+  }
+
+  .acesso {
+    display: block;
+  }
+
+  .acesso-capa {
+    padding: 1rem 1.5rem;
+  }
+
+  .acesso-frase,
+  .acesso-exemplo {
+    display: none;
+  }
+
+  .acesso-formulario {
+    padding-top: 2.5rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .lista li {
+    flex-wrap: wrap;
+  }
+
+  .lista-texto {
+    flex-basis: 9rem;
+  }
+
+  .lista .acoes {
+    margin-left: auto;
+  }
+}

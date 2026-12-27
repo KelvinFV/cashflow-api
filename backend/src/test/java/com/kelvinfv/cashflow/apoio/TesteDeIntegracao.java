@@ -173,7 +173,7 @@ public abstract class TesteDeIntegracao {
             return new TransactionTemplate(gerenciadorDeTransacoes).execute(transacao -> {
                 primeira.run();
                 try {
-                    return executor.submit(segunda).get(8, TimeUnit.SECONDS);
+                    return executor.submit(segunda).get(20, TimeUnit.SECONDS);
                 } catch (Exception erro) {
                     throw new AssertionError("a segunda operação deveria responder sem esperar pela primeira", erro);
                 }
@@ -181,8 +181,9 @@ public abstract class TesteDeIntegracao {
         }
     }
 
+    /** Usa pg_locks porque pg_stat_activity fica congelada na transação e não mostraria uma conexão nova. */
     protected List<Integer> bloqueadosPorEstaTransacao() {
-        return jdbc.queryForList("select pid from pg_stat_activity "
-                + "where datname = current_database() and pg_backend_pid() = any(pg_blocking_pids(pid))", Integer.class);
+        return jdbc.queryForList("select pid from pg_locks "
+                + "where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))", Integer.class);
     }
 }

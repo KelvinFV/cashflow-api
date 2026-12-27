@@ -181,7 +181,7 @@ class ReaplicacaoTest extends TesteComTransacoes {
         transacao.executeWithoutResult(status -> {
             regras.reaplicar(ana.getId());
             assertThat(milissegundos("statement_timeout")).isBetween(5_000, 10_000);
-            assertThat(milissegundos("lock_timeout")).isEqualTo(2_000);
+            assertThat(milissegundos("lock_timeout")).isEqualTo(5_000);
         });
         reaplicar(tokenAna, 0, 0);
 
@@ -194,7 +194,8 @@ class ReaplicacaoTest extends TesteComTransacoes {
             for (Connection conexao : conexoes) {
                 JdbcTemplate direto = new JdbcTemplate(new SingleConnectionDataSource(conexao, true));
                 assertThat(direto.queryForObject("show statement_timeout", String.class)).isEqualTo("0");
-                assertThat(direto.queryForObject("show lock_timeout", String.class)).isEqualTo("0");
+                // O limite do application-test.yml, em toda conexão: nem o da reaplicação nem o das migrations sobrou.
+                assertThat(direto.queryForObject("show lock_timeout", String.class)).isEqualTo("5s");
             }
         } finally {
             for (Connection conexao : conexoes) {

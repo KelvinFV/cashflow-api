@@ -3,14 +3,12 @@ package com.kelvinfv.cashflow.transacoes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -250,16 +248,41 @@ class TransacaoTest extends TesteComTransacoes {
     }
 
     @Test
-    void naoDevePermitirExcluirTransacao() throws Exception {
+    void deveExcluirSoATransacaoPedidaEDevolver404NaSegundaVez() throws Exception {
+        novaTransacao(ana, conta, "Feira", mercado, false);
+        novaTransacao(bia, novaConta(bia, "Banco"), "Feira", null, false);
+        List<String> semAExcluida = fotografiaDoBanco();
+        long id = novaTransacao(ana, conta, "Feira", mercado, true);
+
+        excluir(id).andExpect(status().isNoContent()).andExpect(content().string(""));
+        assertThat(fotografiaDoBanco()).isEqualTo(semAExcluida);
+
+        excluir(id).andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Transação não encontrada."));
+        mvc.perform(requisicao(GET, TRANSACOES + "/" + id, tokenAna)).andExpect(status().isNotFound());
+        assertThat(fotografiaDoBanco()).isEqualTo(semAExcluida);
+    }
+
+    @Test
+    void deveDevolver204E404QuandoExclusoesSaoSimultaneas() throws Exception {
         long id = novaTransacao(ana, conta, "Feira", mercado, false);
-        List<String> antes = fotografiaDoBanco();
 
-        mvc.perform(requisicao(DELETE, TRANSACOES + "/" + id, tokenAna))
-                .andExpect(status().isMethodNotAllowed())
-                .andExpect(header().string("Allow", containsString("GET")))
-                .andExpect(header().string("Allow", containsString("PUT")));
+        assertThat(statusEmParalelo(2,
+                () -> executar(requisicao(DELETE, TRANSACOES + "/" + id, tokenAna)).getStatus()))
+                .containsExactly(204, 404);
+        assertThat(contar("transacoes")).isZero();
+    }
 
-        assertThat(fotografiaDoBanco()).isEqualTo(antes);
+    @Test
+    void devePermitirExcluirContaQueFicouSemTransacoes() throws Exception {
+        long id = novaTransacao(ana, conta, "Feira", mercado, false);
+        mvc.perform(requisicao(DELETE, CONTAS + "/" + conta, tokenAna)).andExpect(status().isConflict());
+
+        excluir(id).andExpect(status().isNoContent());
+
+        mvc.perform(requisicao(DELETE, CONTAS + "/" + conta, tokenAna)).andExpect(status().isNoContent());
+        assertThat(contar("contas")).isZero();
     }
 
     @Test
@@ -293,6 +316,10 @@ class TransacaoTest extends TesteComTransacoes {
 
     private ResultActions criar(Map<String, Object> pedido) throws Exception {
         return mvc.perform(requisicao(POST, TRANSACOES, tokenAna, pedido));
+    }
+
+    private ResultActions excluir(long id) throws Exception {
+        return mvc.perform(requisicao(DELETE, TRANSACOES + "/" + id, tokenAna));
     }
 
     private ResultActions editar(long id, String descricao, Long categoria) throws Exception {

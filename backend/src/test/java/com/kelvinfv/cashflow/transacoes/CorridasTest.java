@@ -14,17 +14,26 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Operações simultâneas com a ordem forçada por disputar(): a primeira usa o service de verdade em uma transação
  * aberta, e a segunda chega pela API e fica bloqueada até a primeira ser confirmada.
  */
 class CorridasTest extends TesteComTransacoes {
+
+    private static final String EM_USO = "Os dados estão em uso por outra operação. Tente de novo em instantes.";
 
     @Autowired
     private CategoriaService categorias;
@@ -37,6 +46,9 @@ class CorridasTest extends TesteComTransacoes {
 
     @Autowired
     private ContaService contas;
+
+    @Autowired
+    private PlatformTransactionManager gerenciador;
 
     private long conta;
     private long mercado;
@@ -130,6 +142,17 @@ class CorridasTest extends TesteComTransacoes {
     }
 
     @Test
+    void deveDevolver404NaSegundaDeDuasExclusoesDaMesmaTransacao() throws Exception {
+        long id = novaTransacao(ana, conta, "Feira", mercado, false);
+
+        MockHttpServletResponse segunda = disputar(() -> transacoes.excluir(id, ana.getId()),
+                () -> pedir(DELETE, TRANSACOES + "/" + id, null));
+
+        assertThat(segunda.getStatus()).isEqualTo(404);
+        assertThat(contar("transacoes")).isZero();
+    }
+
+    @Test
     void naoDeveExcluirContaQueAcabouDeReceberTransacao() throws Exception {
         MockHttpServletResponse exclusao = disputar(() -> transacoes.criar(novaTransacao(null), ana.getId()),
                 () -> pedir(DELETE, CONTAS + "/" + conta, null));
@@ -220,7 +243,7 @@ class CorridasTest extends TesteComTransacoes {
         });
 
         problema(segunda, 409, "Já existe uma reaplicação de regras em andamento. Aguarde ela terminar.");
-        // Bem menos que a espera máxima por um bloqueio (2 s): a segunda nem entrou na fila.
+        // Bem menos que a espera máxima por um bloqueio (5 s nos testes): a segunda nem entrou na fila.
         assertThat(duracao.getFirst()).isLessThan(1500);
         conferirCategoria(id, mercado, false);
         assertThat(pedir(POST, REGRAS + "/reaplicar", null).getStatus()).isEqualTo(200);
@@ -241,14 +264,82 @@ class CorridasTest extends TesteComTransacoes {
 
         MockHttpServletResponse durante = responderDurante(() -> categorias.excluir(mercado, ana.getId()),
                 () -> pedir(POST, REGRAS + "/reaplicar", null));
-        problema(durante, 409, "Os dados estão em uso por outra operação. Tente de novo em instantes.");
+        problema(durante, 409, EM_USO);
 
         // O mesmo quando o que está preso é uma transação, já dentro do UPDATE.
         durante = responderDurante(
                 () -> jdbc.queryForList("select id from transacoes where id = ? for update", id),
                 () -> pedir(POST, REGRAS + "/reaplicar", null));
-        problema(durante, 409, "Os dados estão em uso por outra operação. Tente de novo em instantes.");
+        problema(durante, 409, EM_USO);
         conferirCategoria(id, null, false);
+    }
+
+    @Test
+    void deveDevolver409SemMudarNadaQuandoALinhaContinuaPresa() throws Exception {
+        novaRegra(ana, "feira", mercado, 1);
+        long id = novaTransacao(ana, conta, "Feira", mercado, true);
+        List<String> antes = fotografiaDoBanco();
+        Runnable prenderTransacao = () -> jdbc.queryForList("select id from transacoes where id = ? for update", id);
+
+        // A exclusão já bloqueou a categoria e para ao desvincular a transação.
+        MockHttpServletResponse exclusao = responderDurante(prenderTransacao,
+                () -> pedir(DELETE, CATEGORIAS + "/" + mercado, null));
+        MockHttpServletResponse edicao = responderDurante(prenderTransacao,
+                () -> pedir(PUT, TRANSACOES + "/" + id, campos("descricao", "Outra", "categoriaId", lazer)));
+
+        problema(exclusao, 409, EM_USO);
+        problema(edicao, 409, EM_USO);
+        assertThat(fotografiaDoBanco()).isEqualTo(antes);
+        assertThat(pedir(DELETE, CATEGORIAS + "/" + mercado, null).getStatus()).isEqualTo(204);
+    }
+
+    /** O modo exclusive deixa ler e barra qualquer escrita, inclusive o bloqueio de linhas. */
+    @Test
+    void deveDevolver409EmTodasAsEscritasQuandoAsTabelasContinuamPresas() throws Exception {
+        long regra = novaRegra(ana, "feira", mercado, 1);
+        long id = novaTransacao(ana, conta, "Feira", mercado, false);
+        List<String> antes = fotografiaDoBanco();
+        Map<String, Object> novaConta = campos("nome", "Outra", "tipo", "CORRENTE");
+        Map<String, Object> novaRegra = campos("texto", "pix", "categoriaId", lazer, "prioridade", 1);
+        List<Callable<MockHttpServletResponse>> pedidos = List.of(
+                () -> pedir(POST, "/api/auth/cadastro",
+                        campos("nome", "Caio", "email", "caio@exemplo.test", "senha", "senha-ficticia-1")),
+                () -> pedir(POST, CONTAS, novaConta),
+                () -> pedir(PUT, CONTAS + "/" + conta, novaConta),
+                () -> pedir(DELETE, CONTAS + "/" + conta, null),
+                () -> pedir(POST, CATEGORIAS, campos("nome", "Outra")),
+                () -> pedir(PUT, CATEGORIAS + "/" + mercado, campos("nome", "Outra")),
+                () -> pedir(DELETE, CATEGORIAS + "/" + mercado, null),
+                () -> pedir(POST, REGRAS, novaRegra),
+                () -> pedir(PUT, REGRAS + "/" + regra, novaRegra),
+                () -> pedir(DELETE, REGRAS + "/" + regra, null),
+                () -> pedir(POST, REGRAS + "/reaplicar", null),
+                () -> pedir(POST, TRANSACOES, campos("contaId", conta, "data", "2031-03-10", "descricao", "Pix",
+                        "valorCentavos", 1)),
+                () -> pedir(PUT, TRANSACOES + "/" + id, campos("descricao", "Outra", "categoriaId", lazer)),
+                () -> pedir(DELETE, TRANSACOES + "/" + id, null));
+
+        List<MockHttpServletResponse> respostas = new ArrayList<>();
+        // Sete por vez, para caberem no pool de dez conexões junto com a transação que prende as tabelas.
+        try (ExecutorService executor = Executors.newFixedThreadPool(7)) {
+            new TransactionTemplate(gerenciador).executeWithoutResult(transacao -> {
+                jdbc.execute("lock table usuarios, contas, categorias, regras, transacoes in exclusive mode");
+                List<Future<MockHttpServletResponse>> futuros = pedidos.stream().map(executor::submit).toList();
+                for (Future<MockHttpServletResponse> futuro : futuros) {
+                    try {
+                        respostas.add(futuro.get(30, TimeUnit.SECONDS));
+                    } catch (Exception erro) {
+                        throw new AssertionError("todas deveriam responder com as tabelas ainda presas", erro);
+                    }
+                }
+            });
+        }
+
+        assertThat(respostas).hasSameSizeAs(pedidos);
+        for (MockHttpServletResponse resposta : respostas) {
+            problema(resposta, 409, EM_USO);
+        }
+        assertThat(fotografiaDoBanco()).isEqualTo(antes);
     }
 
     /** O cancelamento dá o mesmo erro do PostgreSQL (57014) que o statement_timeout, sem esperar os 10 s. */

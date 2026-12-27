@@ -54,6 +54,14 @@ class ConfiguracaoNaSubidaTest {
                 assertThat(contexto).hasNotFailed().hasSingleBean(ConfiguracaoObrigatoria.class));
     }
 
+    /** Os testes de integração usam um limite maior (application-test.yml), então o de produção é conferido aqui. */
+    @Test
+    void deveLimitarAEsperaPorBloqueioEmTodasAsConexoes() {
+        base.withUserConfiguration(SoOPacoteComum.class).withPropertyValues(VARIAVEIS).run(contexto ->
+                assertThat(contexto.getEnvironment().getProperty("spring.datasource.hikari.connection-init-sql"))
+                        .isEqualTo("set lock_timeout = '2s'"));
+    }
+
     @Configuration
     @ComponentScan(basePackageClasses = ConfiguracaoObrigatoria.class)
     static class SoOPacoteComum {

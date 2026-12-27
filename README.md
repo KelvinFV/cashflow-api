@@ -1,6 +1,6 @@
 # CashFlow
 
-App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, com login, contas, transações e regras que categorizam as transações pela descrição.
+App de finanças pessoais, em construção. Já dá para lançar receitas e despesas pelas telas e deixar que regras escolham a categoria pela descrição. A API é em Spring Boot e o frontend, em React.
 
 <!-- TODO: link da demo -->
 <!-- TODO: aviso de que o servidor grátis leva até 1 minuto para acordar (quando houver deploy) -->
@@ -8,15 +8,16 @@ App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, co
 
 ## Funcionalidades
 
-- Cadastro e login com e-mail e senha, com token JWT.
-- Contas dos tipos `CORRENTE`, `CARTAO` e `CARTEIRA`: criar, listar, consultar, alterar e excluir.
-- Categorias: cada cadastro começa com uma lista padrão, que pode ser alterada.
-- Regras: se a descrição contém o texto da regra, a transação recebe a categoria dela. Maiúsculas e acentos não fazem diferença.
-- Transações: lançar, consultar, editar descrição e categoria, e listar por página, com filtros de período, conta, categoria e texto.
-- Reaplicação das regras às transações já lançadas, sem mexer nas categorias escolhidas à mão.
-- Cada usuário só acessa os próprios dados.
-- Erros em português, no formato `application/problem+json`.
-- Documentação interativa com Swagger.
+- Criar um cadastro e entrar com e-mail e senha. Cada pessoa só vê os próprios dados.
+- Organizar o dinheiro em contas: corrente, cartão ou carteira.
+- Lançar despesas e receitas em reais, corrigir a descrição e a categoria, e apagar o que foi lançado errado.
+- Encontrar transações por texto, período, conta e categoria.
+- Começar com uma lista pronta de categorias e adaptá-la.
+- Criar regras: se a descrição contém o texto da regra, a transação recebe a categoria dela. Maiúsculas e acentos não fazem diferença.
+- Ao trocar a categoria de uma transação, criar na hora uma regra para as próximas parecidas.
+- Reaplicar as regras às transações antigas, sem mexer nas categorias escolhidas à mão.
+
+Para desenvolvedores, a API tem documentação interativa com Swagger e devolve os erros em português, no formato `application/problem+json`:
 
 | Método | Rota | Precisa de token |
 | --- | --- | --- |
@@ -31,7 +32,7 @@ App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, co
 | GET, PUT, DELETE | `/api/regras/{id}` | Sim |
 | POST | `/api/regras/reaplicar` | Sim |
 | GET, POST | `/api/transacoes` | Sim |
-| GET, PUT | `/api/transacoes/{id}` | Sim |
+| GET, PUT, DELETE | `/api/transacoes/{id}` | Sim |
 
 <!-- TODO: capturas das telas em docs/imagens/ -->
 
@@ -41,8 +42,14 @@ Linha cheia: já existe. Linha tracejada: planejado.
 
 ```mermaid
 flowchart LR
+    subgraph front["Frontend React"]
+        telas["cadastro, login, transações, contas, categorias, regras"]
+        telasFuturas["painel com gráficos, importação CSV (planejados)"]
+    end
+
+    telas --> api
+    telasFuturas -.-> api
     swagger["Swagger UI"] --> api
-    front["Frontend React (planejado)"] -.-> api
 
     subgraph api["API Spring Boot"]
         auth["auth: cadastro, login, JWT"]
@@ -59,7 +66,7 @@ flowchart LR
     futuros -.-> banco
 
     classDef planejado stroke-dasharray: 5 5
-    class front,futuros planejado
+    class telasFuturas,futuros planejado
 ```
 
 ## Decisões técnicas
@@ -70,12 +77,15 @@ flowchart LR
 - JWT com o suporte do próprio Spring Security, sem biblioteca extra.
 - Conflitos decididos pelas restrições únicas do banco.
 - O jar não sobe se faltar configuração sensível.
+- Espera máxima de 2 segundos por um bloqueio no banco.
+- Token no `sessionStorage`: a sessão termina ao fechar a aba.
+- CSS próprio, sem biblioteca de interface.
 
 Motivos e custos em [docs/decisoes.md](docs/decisoes.md).
 
 ## Como rodar
 
-Requisitos: JDK 25 ou mais novo e PostgreSQL 17 local. O Maven vem pelo wrapper do projeto.
+Requisitos: JDK 25 ou mais novo, PostgreSQL 17 local e Node 24 (24.15 ou mais novo). O Maven vem pelo wrapper do projeto.
 
 ### 1. Criar os bancos
 
@@ -121,7 +131,29 @@ sh mvnw spring-boot:run
 
 O comando ativa o perfil `dev`, e nenhuma variável de ambiente é necessária. A API fica em `http://localhost:8080`.
 
-### 3. Testar pelo Swagger
+### 3. Frontend
+
+Deixe o backend rodando e abra um segundo terminal na pasta do projeto. Os comandos são os mesmos no Windows, no Linux e no macOS:
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+O `npm install` só é necessário na primeira vez. Abra http://localhost:5173. Use `localhost`, e não `127.0.0.1`: a API só aceita a primeira origem (CORS).
+
+### 4. Usar pelas telas
+
+1. Clique em **Criar cadastro** e preencha nome, e-mail e senha. Você já entra em seguida.
+2. Em **Contas**, crie uma conta.
+3. Em **Regras**, crie uma regra: quando a descrição contém `uber`, usar a categoria Transporte.
+4. Em **Transações**, clique em **Lançar transação**. Informe o valor `25,90`, a descrição `UBER *TRIP` e a conta, e deixe a categoria em "Automática, pelas regras".
+5. A despesa aparece na lista já em Transporte.
+
+Se a regra for criada depois da transação, use **Reaplicar às transações antigas**, em **Regras**.
+
+### 5. Alternativa para desenvolvedores: Swagger
 
 1. Abra http://localhost:8080/swagger-ui.html.
 2. Execute `POST /api/auth/cadastro` ou `POST /api/auth/login`.
@@ -153,11 +185,9 @@ Para ver uma regra funcionando (troque os ids pelos que a API devolver):
 
 Se a regra for criada depois da transação, use `POST /api/regras/reaplicar`.
 
-### 4. Frontend
-
-Ainda não existe.
-
 ### Variáveis de ambiente
+
+Backend:
 
 | Variável | Para que serve | Sem perfil (jar) | Perfil `dev` |
 | --- | --- | --- | --- |
@@ -171,9 +201,19 @@ Ainda não existe.
 
 Os testes usam `DB_URL_TESTE` no lugar de `DB_URL`, com padrão `jdbc:postgresql://localhost:5432/cashflow_test`. `DB_USUARIO` e `DB_SENHA` também valem para eles.
 
+Frontend:
+
+| Variável | Para que serve | `npm run build` | `npm run dev` |
+| --- | --- | --- | --- |
+| `VITE_API_URL` | Endereço da API, sem barra no fim | Obrigatória, com `https://` | `http://localhost:8080` |
+
+O valor fica gravado no build. Para mudá-lo na sua máquina, copie `frontend/.env.example` para `frontend/.env.local`.
+
 ## Testes
 
 <!-- TODO: selo do CI -->
+
+### Backend
 
 Os testes de integração usam o PostgreSQL local e apagam os dados do banco `cashflow_test`. Eles se recusam a limpar um banco com outro nome.
 
@@ -191,31 +231,42 @@ cd backend
 sh mvnw clean test
 ```
 
+### Frontend
+
+Análise do código, testes e build, sem precisar do backend:
+
+```sh
+cd frontend
+npm run lint
+npm test -- --run
+npm run build:local
+```
+
+O `build:local` usa a API deste computador e precisa de `VITE_API_URL=http://localhost:8080`, por exemplo em `frontend/.env.local` (copie de `.env.example`). Para publicar, use `npm run build` com `VITE_API_URL` em `https://`.
+
 ## Limitações
 
 - Sem limite de tentativas de login.
 - Sem recuperação de senha.
 - Sem refresh token: quando o token expira, é preciso entrar de novo.
 - Swagger público, sem login.
-- Transações não podem ser excluídas, e a edição só muda descrição e categoria. Conta, data e valor ficam como foram lançados.
-- Conta com transações não pode ser excluída.
+- Valor, data e conta de uma transação não podem ser editados: apague e lance de novo.
+- Uma conta só pode ser apagada quando não tem transações.
 - Até 200 regras por usuário.
 - Criar ou alterar uma regra não muda as transações já lançadas: é preciso reaplicar.
-- Editar uma transação com dados desatualizados pode trocar por "Sem categoria" uma categoria que as regras acabaram de atribuir.
 
 ## Próximas etapas
 
 Nada desta lista existe ainda:
 
-- Frontend em React.
-- Importação de extrato CSV, com detecção de duplicatas.
-- Orçamentos, metas e relatórios.
+- Importação de extrato CSV, com tela de prévia e detecção de duplicatas.
+- Orçamentos, metas, relatórios e painel com gráficos.
 - Modo demo.
 - CI e deploy.
 
 ## Deploy
 
-Planejado: banco no Neon, API no Render e frontend no GitHub Pages. A API vai precisar das variáveis obrigatórias da tabela acima.
+Planejado: banco no Neon, API no Render e frontend no GitHub Pages. A API vai precisar das variáveis marcadas como obrigatórias em [Variáveis de ambiente](#variáveis-de-ambiente), com `DB_URL` apontando para a conexão direta do banco ([motivo](docs/decisoes.md#espera-máxima-de-2-segundos-por-bloqueio-no-banco)). O build do frontend vai precisar de `VITE_API_URL`.
 
 <!-- TODO: passo a passo do deploy -->
 

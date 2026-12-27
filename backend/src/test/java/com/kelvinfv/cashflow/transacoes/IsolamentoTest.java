@@ -35,7 +35,8 @@ class IsolamentoTest extends TesteComTransacoes {
             "DELETE /api/categorias/{id}",
             "GET /api/regras", "POST /api/regras", "GET /api/regras/{id}", "PUT /api/regras/{id}",
             "DELETE /api/regras/{id}", "POST /api/regras/reaplicar",
-            "GET /api/transacoes", "POST /api/transacoes", "GET /api/transacoes/{id}", "PUT /api/transacoes/{id}");
+            "GET /api/transacoes", "POST /api/transacoes", "GET /api/transacoes/{id}", "PUT /api/transacoes/{id}",
+            "DELETE /api/transacoes/{id}");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -97,6 +98,8 @@ class IsolamentoTest extends TesteComTransacoes {
                         t -> t.transacaoDaAna),
                 new Tentativa("alterar transação", PUT, transacao, id -> TRANSACOES + "/" + id,
                         id -> campos("descricao", "Invadida"), t -> t.transacaoDaAna),
+                new Tentativa("apagar transação", DELETE, transacao, id -> TRANSACOES + "/" + id, semCorpo,
+                        t -> t.transacaoDaAna),
                 new Tentativa("criar regra com categoria", POST, categoria, id -> REGRAS,
                         id -> campos("texto", "a", "prioridade", 1, "categoriaId", id), t -> t.categoriaDaAna),
                 new Tentativa("criar transação na conta", POST, conta, id -> TRANSACOES,

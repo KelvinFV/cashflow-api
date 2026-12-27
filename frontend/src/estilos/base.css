@@ -1,0 +1,151 @@
+/* A cor vem da caneta e do livro-caixa: tinta azul no papel frio e o filete duplo antes dos valores. */
+:root {
+  color-scheme: light dark;
+
+  --fundo: #f3f5fa;
+  --superficie: #ffffff;
+  --realce: #e9eefb;
+  --tinta: #172033;
+  --tinta-suave: #525d76;
+  --linha: #dbe0ec;
+  --borda: #7b869d;
+  --destaque: #2447c9;
+  --destaque-forte: #1a37a3;
+  --sobre-destaque: #ffffff;
+  --receita: #106840;
+  --despesa: #a52636;
+  --filete: #d98a93;
+  --fundo-erro: #fcecee;
+  --fundo-sucesso: #e6f4ec;
+  --fundo-aviso: #fdf3d8;
+  --tinta-aviso: #6a4a00;
+
+  /* Capa: a mesma nos dois temas. */
+  --capa: #17203a;
+  --capa-tinta: #ffffff;
+  --capa-suave: #b6c0dc;
+  --capa-realce: #2a365a;
+  --capa-destaque: #9db1ff;
+
+  --raio: 8px;
+  --fonte: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #10141f;
+    --superficie: #181e2c;
+    --realce: #232c42;
+    --tinta: #e8ecf6;
+    --tinta-suave: #a8b2c9;
+    --linha: #2c354a;
+    --borda: #717d98;
+    --destaque: #9db1ff;
+    --destaque-forte: #b9c7ff;
+    --sobre-destaque: #101733;
+    --receita: #72d3a4;
+    --despesa: #ff9ca7;
+    --filete: #7c3f49;
+    --fundo-erro: #3a1c23;
+    --fundo-sucesso: #15322a;
+    --fundo-aviso: #372d12;
+    --tinta-aviso: #f3d58a;
+    --capa: #0b0f1a;
+    --capa-realce: #232c42;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--tinta);
+  font: 400 1rem/1.5 var(--fonte);
+}
+
+/* Com um diálogo aberto, a página atrás não rola. */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--fonte-titulo);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 1.875rem;
+}
+
+h2 {
+  font-size: 1.375rem;
+}
+
+a {
+  color: var(--destaque);
+  text-underline-offset: 0.2em;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--destaque);
+  outline-offset: 2px;
+}
+
+/* Recebem foco só por código, para o leitor de tela; não são controles. */
+h1:focus,
+main:focus {
+  outline: none;
+}
+
+.so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

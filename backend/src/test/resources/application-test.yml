@@ -5,6 +5,10 @@ spring:
     url: ${DB_URL_TESTE:jdbc:postgresql://localhost:5432/cashflow_test}
     username: ${DB_USUARIO:cashflow}
     password: ${DB_SENHA:cashflow_local}
+    hikari:
+      # Maior que os 2 s da aplicação: em disputar(), a segunda operação espera de propósito, e uma pausa da
+      # máquina não pode virar 409. O valor de produção é conferido em ConfiguracaoNaSubidaTest.
+      connection-init-sql: set lock_timeout = '5s'
 
 cashflow:
   jwt:
