@@ -1,0 +1,12 @@
+# Use @ActiveProfiles("test"). A URL tem variável própria para que um DB_URL
+# exportado no terminal nunca aponte os testes para o banco de desenvolvimento.
+spring:
+  datasource:
+    url: ${DB_URL_TESTE:jdbc:postgresql://localhost:5432/cashflow_test}
+    username: ${DB_USUARIO:cashflow}
+    password: ${DB_SENHA:cashflow_local}
+
+cashflow:
+  jwt:
+    segredo: segredo-usado-somente-nos-testes-automatizados
+    validade: 1h

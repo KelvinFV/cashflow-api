@@ -1,0 +1,10 @@
+# Só para rodar na máquina local. Ativado pelo "mvnw spring-boot:run" (veja o pom.xml).
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/cashflow}
+    username: ${DB_USUARIO:cashflow}
+    password: ${DB_SENHA:cashflow_local}
+
+cashflow:
+  jwt:
+    segredo: ${JWT_SEGREDO:segredo-apenas-para-desenvolvimento-local}
