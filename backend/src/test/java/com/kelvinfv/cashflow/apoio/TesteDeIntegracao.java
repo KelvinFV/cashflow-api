@@ -1,11 +1,14 @@
 package com.kelvinfv.cashflow.apoio;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 import com.kelvinfv.cashflow.auth.TokenService;
 import com.kelvinfv.cashflow.auth.Usuario;
 import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +32,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -63,6 +68,9 @@ public abstract class TesteDeIntegracao {
     @Autowired
     private JsonMapper json;
 
+    @Autowired
+    private PlatformTransactionManager gerenciadorDeTransacoes;
+
     @BeforeEach
     void limparBancoERelogio() {
         // Trava de segurança: nunca limpar outro banco, mesmo com a configuração errada.
@@ -70,7 +78,7 @@ public abstract class TesteDeIntegracao {
         if (!BANCO_DE_TESTE.equals(banco)) {
             throw new IllegalStateException("Os testes só podem limpar " + BANCO_DE_TESTE + ", e não " + banco);
         }
-        jdbc.execute("truncate table contas, usuarios");
+        jdbc.execute("truncate table transacoes, regras, categorias, contas, usuarios");
         relogio.reiniciar();
     }
 
@@ -127,5 +135,54 @@ public abstract class TesteDeIntegracao {
             }
             return status.stream().sorted().toList();
         }
+    }
+
+    /**
+     * Força a ordem de uma corrida: a primeira operação roda em uma transação que só é confirmada depois que o
+     * PostgreSQL mostra a segunda bloqueada por ela. Falha se a segunda terminar sem precisar esperar.
+     */
+    protected MockHttpServletResponse disputar(Runnable primeira, Callable<MockHttpServletResponse> segunda)
+            throws Exception {
+        return disputar(primeira, segunda, () -> { });
+    }
+
+    /** Como o anterior, com uma ação extra enquanto a segunda está bloqueada. */
+    protected MockHttpServletResponse disputar(Runnable primeira, Callable<MockHttpServletResponse> segunda,
+            Runnable duranteOBloqueio) throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<MockHttpServletResponse> resposta =
+                    new TransactionTemplate(gerenciadorDeTransacoes).execute(transacao -> {
+                        primeira.run();
+                        Future<MockHttpServletResponse> pedido = executor.submit(segunda);
+                        // Na mesma thread, porque a consulta precisa usar a conexão desta transação.
+                        await().pollInSameThread().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(5))
+                                .atMost(Duration.ofSeconds(10))
+                                .until(() -> pedido.isDone() || !bloqueadosPorEstaTransacao().isEmpty());
+                        assertThat(pedido).as("a segunda operação deveria esperar pela primeira").isNotDone();
+                        duranteOBloqueio.run();
+                        return pedido;
+                    });
+            return resposta.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** O contrário de disputar(): a segunda operação tem de responder com a transação da primeira ainda aberta. */
+    protected MockHttpServletResponse responderDurante(Runnable primeira, Callable<MockHttpServletResponse> segunda)
+            throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            return new TransactionTemplate(gerenciadorDeTransacoes).execute(transacao -> {
+                primeira.run();
+                try {
+                    return executor.submit(segunda).get(8, TimeUnit.SECONDS);
+                } catch (Exception erro) {
+                    throw new AssertionError("a segunda operação deveria responder sem esperar pela primeira", erro);
+                }
+            });
+        }
+    }
+
+    protected List<Integer> bloqueadosPorEstaTransacao() {
+        return jdbc.queryForList("select pid from pg_stat_activity "
+                + "where datname = current_database() and pg_backend_pid() = any(pg_blocking_pids(pid))", Integer.class);
     }
 }

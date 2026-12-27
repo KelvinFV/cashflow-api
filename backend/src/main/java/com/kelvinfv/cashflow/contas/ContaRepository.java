@@ -13,6 +13,8 @@ public interface ContaRepository extends JpaRepository<Conta, Long> {
 
     Optional<Conta> findByIdAndUsuarioId(Long id, Long usuarioId);
 
+    boolean existsByIdAndUsuarioId(Long id, Long usuarioId);
+
     /** Um único DELETE, para que duas exclusões simultâneas deem 204 e 404, sem erro de concorrência. */
     @Modifying
     @Query("delete from Conta c where c.id = :id and c.usuarioId = :usuarioId")

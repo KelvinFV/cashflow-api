@@ -2,7 +2,9 @@ package com.kelvinfv.cashflow.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -15,31 +17,21 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(OutputCaptureExtension.class)
 class CadastroTest extends TesteDeIntegracao {
 
     private static final String ROTA = "/api/auth/cadastro";
     private static final String SENHA = "senha-ficticia-1";
-
-    @Autowired
-    private PlatformTransactionManager transacoes;
 
     @Test
     void deveDevolver201ComTokenEUsuario() throws Exception {
@@ -93,7 +85,7 @@ class CadastroTest extends TesteDeIntegracao {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ana@exemplo.test", "ANA@Exemplo.Test", " ana@exemplo.test "})
+    @ValueSource(strings = {"ana@exemplo.test", "ANA@Exemplo.Test", " ana@exemplo.test ", "\u00A0ana@exemplo.test\u200B"})
     void deveDevolver409QuandoEmailJaExiste(String repetido) throws Exception {
         cadastrar("Ana", "ana@exemplo.test", SENHA).andExpect(status().isCreated());
 
@@ -110,20 +102,13 @@ class CadastroTest extends TesteDeIntegracao {
     /** O outro cadastro ainda não foi confirmado: a checagem inicial não o vê e quem decide é o índice único. */
     @Test
     void deveDevolver409SemEmailNoLogQuandoPerdeACorridaNoIndiceUnico(CapturedOutput log) throws Exception {
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<MockHttpServletResponse> perdedor = new TransactionTemplate(transacoes).execute(transacao -> {
-                jdbc.update("insert into usuarios (nome, email, senha_hash, criado_em) values (?, ?, ?, ?)",
-                        "Vencedora", "ana@exemplo.test", "hash-ficticio", Timestamp.from(relogio.instant()));
-                Future<MockHttpServletResponse> pedido = executor.submit(
-                        () -> cadastrar("Perdedora", "ANA@exemplo.test", SENHA).andReturn().getResponse());
-                esperarAlguemBloqueadoPorEstaTransacao();
-                return pedido;
-            });
+        MockHttpServletResponse resposta = disputar(
+                () -> jdbc.update("insert into usuarios (nome, email, senha_hash, criado_em) values (?, ?, ?, ?)",
+                        "Vencedora", "ana@exemplo.test", "hash-ficticio", Timestamp.from(relogio.instant())),
+                () -> cadastrar("Perdedora", "ANA@exemplo.test", SENHA).andReturn().getResponse());
 
-            MockHttpServletResponse resposta = perdedor.get(10, TimeUnit.SECONDS);
-            assertThat(resposta.getStatus()).isEqualTo(409);
-            assertThat(corpo(resposta)).contains("Já existe um cadastro com este e-mail.");
-        }
+        assertThat(resposta.getStatus()).isEqualTo(409);
+        assertThat(corpo(resposta)).contains("Já existe um cadastro com este e-mail.");
         assertThat(usuarios.findAll()).singleElement().extracting(Usuario::getNome).isEqualTo("Vencedora");
         // O nome do índice prova que o erro foi registrado; o valor repetido não pode ir junto.
         assertThat(log.getAll()).contains("uk_usuarios_email").doesNotContainIgnoringCase("ana@exemplo.test");
@@ -187,6 +172,83 @@ class CadastroTest extends TesteDeIntegracao {
     }
 
     @Test
+    void deveLimitarNomeA100Caracteres() throws Exception {
+        cadastrar("a".repeat(101), "ana@exemplo.test", SENHA)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros", hasSize(1)))
+                .andExpect(jsonPath("$.erros[0].campo").value("nome"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value("O nome pode ter no máximo 100 caracteres."));
+        assertThat(usuarios.count()).isZero();
+
+        cadastrar("a".repeat(100), "ana@exemplo.test", SENHA).andExpect(status().isCreated());
+    }
+
+    @Test
+    void deveLimitarEmailA254Caracteres() throws Exception {
+        String de254 = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(61);
+        assertThat(de254).hasSize(254);
+
+        cadastrar("Ana", de254 + "d", SENHA)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros", hasSize(1)))
+                .andExpect(jsonPath("$.erros[0].campo").value("email"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value("O e-mail pode ter no máximo 254 caracteres."));
+        assertThat(usuarios.count()).isZero();
+
+        cadastrar("Ana", de254, SENHA).andExpect(status().isCreated());
+    }
+
+    /** O JSON é escrito à mão: um surrogate solto viraria "?" ao converter o corpo para UTF-8. */
+    @ParameterizedTest
+    @ValueSource(strings = {ROTA, "/api/auth/login"})
+    void deveRecusarSurrogateSoltoNoEmail(String rota) throws Exception {
+        String corpo = """
+                {"nome": "Ana", "email": "a\\ud800na@exemplo.test", "senha": "senha-ficticia-1"}""";
+
+        mvc.perform(requisicao(POST, rota, null).contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[0].campo").value("email"))
+                .andExpect(jsonPath("$.erros[*].campo", everyItem(is("email"))));
+        assertThat(usuarios.count()).isZero();
+    }
+
+    @Test
+    void deveCriarAs11CategoriasPadraoDoUsuario() throws Exception {
+        MockHttpServletResponse resposta = cadastrar("Ana", "ana@exemplo.test", SENHA)
+                .andExpect(status().isCreated()).andReturn().getResponse();
+
+        mvc.perform(requisicao(GET, "/api/categorias", JsonPath.read(corpo(resposta), "$.token")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].nome", containsInAnyOrder("Alimentação", "Mercado", "Transporte", "Moradia",
+                        "Saúde", "Educação", "Lazer", "Compras", "Assinaturas", "Salário", "Outros")));
+    }
+
+    /** A senha é usada exatamente como veio: espaços e invisíveis nas pontas fazem parte dela. */
+    @Test
+    void naoDeveAlterarASenha() throws Exception {
+        cadastrar("Ana", "ana@exemplo.test", "\u00A0" + SENHA + "\u200B").andExpect(status().isCreated());
+
+        mvc.perform(requisicao(POST, "/api/auth/login", null, Map.of("email", "ana@exemplo.test", "senha", SENHA)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(requisicao(POST, "/api/auth/login", null,
+                Map.of("email", "ana@exemplo.test", "senha", "\u00A0" + SENHA + "\u200B"))).andExpect(status().isOk());
+    }
+
+    /** A gravação das categorias fica presa na tabela travada e é cancelada, com o usuário já inserido. */
+    @Test
+    void deveDesfazerOUsuarioQuandoAsCategoriasFalham() throws Exception {
+        MockHttpServletResponse resposta = disputar(
+                () -> jdbc.execute("lock table categorias in share mode"),
+                () -> cadastrar("Ana", "ana@exemplo.test", SENHA).andReturn().getResponse(),
+                () -> bloqueadosPorEstaTransacao().forEach(
+                        pid -> jdbc.queryForObject("select pg_cancel_backend(?)", Boolean.class, pid)));
+
+        assertThat(resposta.getStatus()).isEqualTo(503);
+        assertThat(usuarios.count()).isZero();
+        cadastrar("Ana", "ana@exemplo.test", SENHA).andExpect(status().isCreated());
+    }
+
+    @Test
     void deveListarTodosOsCamposInvalidos() throws Exception {
         cadastrar(" ", "sem-arroba", "12345678")
                 .andExpect(status().isBadRequest())
@@ -195,23 +257,5 @@ class CadastroTest extends TesteDeIntegracao {
 
     private ResultActions cadastrar(String nome, String email, String senha) throws Exception {
         return mvc.perform(requisicao(POST, ROTA, null, Map.of("nome", nome, "email", email, "senha", senha)));
-    }
-
-    private void esperarAlguemBloqueadoPorEstaTransacao() {
-        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < limite) {
-            Integer bloqueados = jdbc.queryForObject("select count(*) from pg_locks where not granted "
-                    + "and locktype = 'transactionid' and transactionid = pg_current_xact_id()::xid", Integer.class);
-            if (bloqueados != null && bloqueados > 0) {
-                return;
-            }
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException erro) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(erro);
-            }
-        }
-        throw new AssertionError("O cadastro concorrente não chegou a esperar pelo índice único");
     }
 }

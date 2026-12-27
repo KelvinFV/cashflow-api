@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.kelvinfv.cashflow.apoio.RelogioAjustavel;
+import com.kelvinfv.cashflow.categorias.CategoriaService;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,9 @@ class AuthServiceTest {
     private UsuarioRepository usuarios;
 
     @Mock
+    private CategoriaService categorias;
+
+    @Mock
     private PasswordEncoder encoder;
 
     @Mock
@@ -42,7 +46,8 @@ class AuthServiceTest {
     @BeforeEach
     void criarService() {
         when(encoder.encode(anyString())).thenReturn(HASH_FICTICIO);
-        service = new AuthService(usuarios, encoder, tokens, new RelogioAjustavel());
+        service = new AuthService(usuarios, new GravacaoDeUsuario(usuarios, categorias), encoder, tokens,
+                new RelogioAjustavel());
     }
 
     @Test

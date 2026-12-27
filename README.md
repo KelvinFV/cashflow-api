@@ -1,6 +1,6 @@
 # CashFlow
 
-App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, com cadastro, login e contas do usuário.
+App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, com login, contas, transações e regras que categorizam as transações pela descrição.
 
 <!-- TODO: link da demo -->
 <!-- TODO: aviso de que o servidor grátis leva até 1 minuto para acordar (quando houver deploy) -->
@@ -10,7 +10,11 @@ App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, co
 
 - Cadastro e login com e-mail e senha, com token JWT.
 - Contas dos tipos `CORRENTE`, `CARTAO` e `CARTEIRA`: criar, listar, consultar, alterar e excluir.
-- Cada usuário só acessa as próprias contas.
+- Categorias: cada cadastro começa com uma lista padrão, que pode ser alterada.
+- Regras: se a descrição contém o texto da regra, a transação recebe a categoria dela. Maiúsculas e acentos não fazem diferença.
+- Transações: lançar, consultar, editar descrição e categoria, e listar por página, com filtros de período, conta, categoria e texto.
+- Reaplicação das regras às transações já lançadas, sem mexer nas categorias escolhidas à mão.
+- Cada usuário só acessa os próprios dados.
 - Erros em português, no formato `application/problem+json`.
 - Documentação interativa com Swagger.
 
@@ -21,6 +25,13 @@ App de finanças pessoais, em construção. Hoje existe a API em Spring Boot, co
 | GET | `/api/auth/eu` | Sim |
 | GET, POST | `/api/contas` | Sim |
 | GET, PUT, DELETE | `/api/contas/{id}` | Sim |
+| GET, POST | `/api/categorias` | Sim |
+| GET, PUT, DELETE | `/api/categorias/{id}` | Sim |
+| GET, POST | `/api/regras` | Sim |
+| GET, PUT, DELETE | `/api/regras/{id}` | Sim |
+| POST | `/api/regras/reaplicar` | Sim |
+| GET, POST | `/api/transacoes` | Sim |
+| GET, PUT | `/api/transacoes/{id}` | Sim |
 
 <!-- TODO: capturas das telas em docs/imagens/ -->
 
@@ -36,11 +47,15 @@ flowchart LR
     subgraph api["API Spring Boot"]
         auth["auth: cadastro, login, JWT"]
         contas["contas"]
-        futuros["importação CSV, regras, orçamentos, metas, relatórios (planejados)"]
+        categorias["categorias: categorias e regras"]
+        transacoes["transacoes"]
+        futuros["importação CSV, orçamentos, metas, relatórios (planejados)"]
     end
 
     auth --> banco[("PostgreSQL + Flyway")]
     contas --> banco
+    categorias --> banco
+    transacoes --> banco
     futuros -.-> banco
 
     classDef planejado stroke-dasharray: 5 5
@@ -49,7 +64,9 @@ flowchart LR
 
 ## Decisões técnicas
 
-- Conta de outro usuário responde 404, como se não existisse.
+- Dados de outro usuário respondem 404, como se não existissem, e o banco impede ligar dados de usuários diferentes.
+- Dinheiro em centavos, em número inteiro.
+- Regras reaplicadas em um único `UPDATE` no banco.
 - JWT com o suporte do próprio Spring Security, sem biblioteca extra.
 - Conflitos decididos pelas restrições únicas do banco.
 - O jar não sobe se faltar configuração sensível.
@@ -111,6 +128,31 @@ O comando ativa o perfil `dev`, e nenhuma variável de ambiente é necessária. 
 3. Copie o valor de `token` da resposta.
 4. Clique em **Authorize**, cole o token e confirme.
 
+Para ver uma regra funcionando (troque os ids pelos que a API devolver):
+
+1. Em `POST /api/contas`, crie uma conta e anote o `id`:
+
+   ```json
+   { "nome": "Conta corrente", "tipo": "CORRENTE" }
+   ```
+
+2. Em `GET /api/categorias`, anote o `id` de "Transporte".
+3. Em `POST /api/regras`, crie a regra. A menor prioridade é avaliada primeiro:
+
+   ```json
+   { "texto": "uber", "categoriaId": 3, "prioridade": 10 }
+   ```
+
+4. Em `POST /api/transacoes`, lance uma despesa de R$ 25,90, sem informar a categoria. O valor é em centavos: negativo é despesa, positivo é receita.
+
+   ```json
+   { "contaId": 1, "data": "2026-01-15", "descricao": "UBER *TRIP", "valorCentavos": -2590 }
+   ```
+
+5. A resposta traz `categoria` com o nome "Transporte" e `categoriaManual` como `false`.
+
+Se a regra for criada depois da transação, use `POST /api/regras/reaplicar`.
+
 ### 4. Frontend
 
 Ainda não existe.
@@ -155,6 +197,11 @@ sh mvnw clean test
 - Sem recuperação de senha.
 - Sem refresh token: quando o token expira, é preciso entrar de novo.
 - Swagger público, sem login.
+- Transações não podem ser excluídas, e a edição só muda descrição e categoria. Conta, data e valor ficam como foram lançados.
+- Conta com transações não pode ser excluída.
+- Até 200 regras por usuário.
+- Criar ou alterar uma regra não muda as transações já lançadas: é preciso reaplicar.
+- Editar uma transação com dados desatualizados pode trocar por "Sem categoria" uma categoria que as regras acabaram de atribuir.
 
 ## Próximas etapas
 
@@ -162,7 +209,6 @@ Nada desta lista existe ainda:
 
 - Frontend em React.
 - Importação de extrato CSV, com detecção de duplicatas.
-- Regras de categorização.
 - Orçamentos, metas e relatórios.
 - Modo demo.
 - CI e deploy.

@@ -14,6 +14,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.kelvinfv.cashflow.apoio.TesteDeIntegracao;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Part;
+import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -90,6 +95,24 @@ class ErrosTest extends TesteDeIntegracao {
                 415, "Tipo de conteúdo não aceito")
                 .andExpect(jsonPath("$.detail")
                         .value("O tipo de conteúdo enviado não é aceito. Use application/json."));
+    }
+
+    /** Como no Tomcat, getParts() falha: o corpo já foi lido pelo LimiteDoCorpo ou falta o boundary. */
+    @ParameterizedTest
+    @ValueSource(strings = {"multipart/form-data;boundary=x", "multipart/form-data", "multipart/mixed"})
+    void deveDevolver415QuandoOCorpoEMultipart(String tipo) throws Exception {
+        problema(mvc.perform(contexto -> {
+            MockHttpServletRequest pedido = new MockHttpServletRequest(contexto, "POST", CONTAS) {
+                @Override
+                public Collection<Part> getParts() throws ServletException {
+                    throw new ServletException("multipart ilegível");
+                }
+            };
+            pedido.setContentType(tipo);
+            pedido.setContent("--x\r\n\r\n--x--".getBytes(StandardCharsets.UTF_8));
+            pedido.addHeader("Authorization", "Bearer " + token);
+            return pedido;
+        }), 415, "Tipo de conteúdo não aceito");
     }
 
     @Test

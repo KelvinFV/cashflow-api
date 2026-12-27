@@ -156,6 +156,7 @@ class ContaTest extends TesteDeIntegracao {
         idDeNova(tokenAna, "Banco", TipoConta.CORRENTE);
 
         conflito(criar(tokenAna, " Banco ", TipoConta.CARTAO));
+        conflito(criar(tokenAna, "\u00A0Banco\u2007", TipoConta.CARTAO));
 
         assertThat(contas.count()).isEqualTo(1);
     }
@@ -201,6 +202,29 @@ class ContaTest extends TesteDeIntegracao {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erros[*].campo", contains("nome")));
         criar(tokenAna, "a".repeat(60), TipoConta.CORRENTE).andExpect(status().isCreated());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\u00A0", "\u200B", "\u200D\u2060"})
+    void deveRecusarNomeSemNadaVisivel(String nome) throws Exception {
+        criar(tokenAna, nome, TipoConta.CORRENTE).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[0].mensagem").value("Informe o nome da conta."));
+        assertThat(contas.count()).isZero();
+    }
+
+    @Test
+    void deveRecusarCaractereNulNoNome() throws Exception {
+        long id = idDeNova(tokenAna, "Banco", TipoConta.CORRENTE);
+
+        for (ResultActions resposta : new ResultActions[] {
+                criar(tokenAna, "Ban\u0000co", TipoConta.CORRENTE),
+                alterar(tokenAna, id, "Ban\u0000co", TipoConta.CORRENTE)}) {
+            resposta.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.erros[*].campo", contains("nome")))
+                    .andExpect(jsonPath("$.erros[0].mensagem").value("O nome da conta contém caracteres inválidos."));
+        }
+        assertThat(contas.count()).isEqualTo(1);
+        conferirNoBanco(id, "Banco", TipoConta.CORRENTE);
     }
 
     private ResultActions criar(String token, String nome, TipoConta tipo) throws Exception {

@@ -9,6 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -25,13 +27,18 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.InputCoercionException;
 import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 /** Ponto único de tradução de erros. Os filtros de segurança também passam por aqui (veja SegurancaConfig). */
 @RestControllerAdvice
 public class TratadorDeErros extends ResponseEntityExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(TratadorDeErros.class);
+
+    private static final String CAMPOS_INVALIDOS = "Um ou mais campos são inválidos.";
 
     @ExceptionHandler(NaoEncontradoException.class)
     public ResponseEntity<Object> naoEncontrado(NaoEncontradoException erro) {
@@ -43,10 +50,28 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
         return responder(Problemas.criar(HttpStatus.CONFLICT, erro.getMessage()));
     }
 
+    @ExceptionHandler(CampoInvalidoException.class)
+    public ResponseEntity<Object> campoInvalido(CampoInvalidoException erro) {
+        return invalido(CAMPOS_INVALIDOS, List.of(new ErroCampo(erro.getCampo(), erro.getMessage())));
+    }
+
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<Object> alteracaoSimultanea() {
         return responder(Problemas.criar(HttpStatus.CONFLICT,
                 "O registro foi alterado ou excluído por outra operação. Recarregue e tente de novo."));
+    }
+
+    /** Esgotou o lock_timeout ou o PostgreSQL desfez um deadlock. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<Object> dadosEmUso() {
+        return responder(Problemas.criar(HttpStatus.CONFLICT,
+                "Os dados estão em uso por outra operação. Tente de novo em instantes."));
+    }
+
+    @ExceptionHandler(QueryTimeoutException.class)
+    public ResponseEntity<Object> tempoEsgotado() {
+        return responder(Problemas.criar(HttpStatus.SERVICE_UNAVAILABLE,
+                "A operação demorou demais e foi cancelada, sem alterar nada. Tente de novo mais tarde."));
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -77,26 +102,32 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException erro, HttpHeaders headers, HttpStatusCode status, WebRequest requisicao) {
         List<ErroCampo> erros = erro.getBindingResult().getFieldErrors().stream()
-                .map(campo -> new ErroCampo(campo.getField(), campo.getDefaultMessage()))
+                // Falha de conversão (ex.: data malformada na URL) traz uma mensagem técnica em inglês.
+                .map(campo -> new ErroCampo(campo.getField(),
+                        campo.isBindingFailure() ? "Valor inválido." : campo.getDefaultMessage()))
                 .sorted(Comparator.comparing(ErroCampo::campo).thenComparing(ErroCampo::mensagem))
                 .toList();
-        return invalido("Um ou mais campos são inválidos.", erros);
+        return invalido(CAMPOS_INVALIDOS, erros);
     }
 
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException erro, HttpHeaders headers, HttpStatusCode status, WebRequest requisicao) {
-        if (erro.getCause() instanceof InvalidFormatException formato
-                && formato.getTargetType() != null && formato.getTargetType().isEnum()) {
+        // InputCoercionException é o número inteiro que não cabe no tipo do campo.
+        if (erro.getCause() instanceof JacksonException formato && !formato.getPath().isEmpty()
+                && (formato instanceof MismatchedInputException || formato instanceof InputCoercionException)) {
             String campo = formato.getPath().stream()
                     .map(parte -> parte.getPropertyName() != null
                             ? parte.getPropertyName() : "[" + parte.getIndex() + "]")
                     .collect(Collectors.joining("."));
-            String aceitos = Arrays.stream(formato.getTargetType().getEnumConstants())
-                    .map(valor -> ((Enum<?>) valor).name())
-                    .collect(Collectors.joining(", "));
-            return invalido("Um ou mais campos são inválidos.",
-                    List.of(new ErroCampo(campo, "Valor inválido. Valores aceitos: " + aceitos + ".")));
+            String mensagem = "Valor inválido.";
+            if (formato instanceof InvalidFormatException conversao
+                    && conversao.getTargetType() != null && conversao.getTargetType().isEnum()) {
+                mensagem += Arrays.stream(conversao.getTargetType().getEnumConstants())
+                        .map(valor -> ((Enum<?>) valor).name())
+                        .collect(Collectors.joining(", ", " Valores aceitos: ", "."));
+            }
+            return invalido(CAMPOS_INVALIDOS, List.of(new ErroCampo(campo, mensagem)));
         }
         return responder(Problemas.criar(HttpStatus.BAD_REQUEST, "O corpo da requisição está ausente ou malformado."));
     }

@@ -21,6 +21,14 @@ spring:
     datatype:
       enum:
         fail-on-numbers-for-enums: true
+    deserialization:
+      # Sem isto, 10.5 em um campo inteiro (centavos, por exemplo) seria truncado para 10 sem aviso.
+      accept-float-as-int: false
+  servlet:
+    multipart:
+      # A API só recebe JSON. Ligado, um multipart daria 500, porque o LimiteDoCorpo já leu o corpo.
+      # A importação de CSV (etapa 3) vai precisar ligar de novo.
+      enabled: false
   mvc:
     formcontent:
       filter:

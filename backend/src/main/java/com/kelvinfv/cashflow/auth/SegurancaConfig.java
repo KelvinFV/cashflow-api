@@ -2,9 +2,6 @@ package com.kelvinfv.cashflow.auth;
 
 import com.kelvinfv.cashflow.comum.LimiteDoCorpo;
 import jakarta.servlet.DispatcherType;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,8 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.server.ServerHttpResponse;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -36,7 +32,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.DefaultCorsProcessor;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -78,7 +74,6 @@ public class SegurancaConfig {
     @Bean
     public SecurityFilterChain filtrosDeSeguranca(
             HttpSecurity http,
-            @Value("${cashflow.cors.origens}") List<String> origens,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver erros) throws Exception {
         // Os erros dos filtros são entregues ao TratadorDeErros, para saírem no mesmo formato dos demais.
         AuthenticationEntryPoint naoAutenticado =
@@ -91,7 +86,7 @@ public class SegurancaConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilter(filtroCors(origens, erros))
+                .cors(Customizer.withDefaults())
                 // Depois do CORS, para o frontend conseguir ler o 413; antes da autenticação, que pode ler o corpo.
                 .addFilterAfter(new LimiteDoCorpo(erros), CorsFilter.class)
                 .authorizeHttpRequests(rotas -> rotas
@@ -110,7 +105,9 @@ public class SegurancaConfig {
                 .build();
     }
 
-    private static CorsFilter filtroCors(List<String> origens, HandlerExceptionResolver erros) {
+    /** O Spring Security encontra este bean pelo nome. Origem fora da lista recebe 403 antes de chegar à API. */
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource(@Value("${cashflow.cors.origens}") List<String> origens) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(origens);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
@@ -119,24 +116,6 @@ public class SegurancaConfig {
         cors.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource rotas = new UrlBasedCorsConfigurationSource();
         rotas.registerCorsConfiguration("/**", cors);
-
-        CorsFilter filtro = new CorsFilter(rotas);
-        filtro.setCorsProcessor(new DefaultCorsProcessor() {
-            @Override
-            public boolean processRequest(CorsConfiguration config, HttpServletRequest requisicao,
-                    HttpServletResponse resposta) throws IOException {
-                boolean aceita = super.processRequest(config, requisicao, resposta);
-                if (!aceita) {
-                    erros.resolveException(requisicao, resposta, null, new AccessDeniedException("CORS"));
-                }
-                return aceita;
-            }
-
-            @Override
-            protected void rejectRequest(ServerHttpResponse resposta) {
-                // A resposta de recusa é escrita em processRequest, como ProblemDetail.
-            }
-        });
-        return filtro;
+        return rotas;
     }
 }

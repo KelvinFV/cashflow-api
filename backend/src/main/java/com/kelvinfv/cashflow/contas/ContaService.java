@@ -46,8 +46,15 @@ public class ContaService {
 
     @Transactional
     public void excluir(Long id, Long usuarioId) {
-        if (contas.excluir(id, usuarioId) == 0) {
-            throw naoEncontrada();
+        try {
+            if (contas.excluir(id, usuarioId) == 0) {
+                throw naoEncontrada();
+            }
+        } catch (DataIntegrityViolationException erro) {
+            if (Violacoes.da(erro, "fk_transacoes_conta")) {
+                throw new ConflitoException("Esta conta tem transações e não pode ser excluída.");
+            }
+            throw erro;
         }
     }
 

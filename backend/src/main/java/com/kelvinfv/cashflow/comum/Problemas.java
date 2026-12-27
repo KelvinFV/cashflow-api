@@ -40,6 +40,7 @@ final class Problemas {
             case 409 -> "Conflito";
             case 413 -> "Conteúdo grande demais";
             case 415 -> "Tipo de conteúdo não aceito";
+            case 503 -> "Serviço indisponível";
             default -> status.is5xxServerError() ? "Erro interno" : "Requisição inválida";
         };
     }

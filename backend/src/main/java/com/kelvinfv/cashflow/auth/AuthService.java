@@ -1,6 +1,7 @@
 package com.kelvinfv.cashflow.auth;
 
 import com.kelvinfv.cashflow.comum.ConflitoException;
+import com.kelvinfv.cashflow.comum.Textos;
 import com.kelvinfv.cashflow.comum.Violacoes;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -16,8 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Cadastro e login não abrem transação própria de propósito: cada um faz no máximo uma escrita,
- * e o cálculo do BCrypt (lento) não deve segurar uma conexão do pool.
+ * Cadastro e login não abrem transação própria de propósito: o cálculo do BCrypt (lento) não deve
+ * segurar uma conexão do pool. As escritas do cadastro têm transação própria em GravacaoDeUsuario.
  */
 @Service
 public class AuthService {
@@ -28,13 +29,16 @@ public class AuthService {
     private static final String EMAIL_REPETIDO = "Já existe um cadastro com este e-mail.";
 
     private final UsuarioRepository usuarios;
+    private final GravacaoDeUsuario gravacao;
     private final PasswordEncoder encoder;
     private final TokenService tokens;
     private final Clock clock;
     private final String hashFicticio;
 
-    public AuthService(UsuarioRepository usuarios, PasswordEncoder encoder, TokenService tokens, Clock clock) {
+    public AuthService(UsuarioRepository usuarios, GravacaoDeUsuario gravacao, PasswordEncoder encoder,
+            TokenService tokens, Clock clock) {
         this.usuarios = usuarios;
+        this.gravacao = gravacao;
         this.encoder = encoder;
         this.tokens = tokens;
         this.clock = clock;
@@ -42,7 +46,7 @@ public class AuthService {
     }
 
     static String normalizarEmail(String email) {
-        return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
+        return email == null ? null : Textos.aparar(email).toLowerCase(Locale.ROOT);
     }
 
     public AutenticacaoResponse cadastrar(CadastroRequest pedido) {
@@ -52,7 +56,7 @@ public class AuthService {
         Usuario usuario = new Usuario(pedido.nome(), pedido.email(), encoder.encode(pedido.senha()),
                 clock.instant().truncatedTo(ChronoUnit.MICROS));
         try {
-            usuarios.saveAndFlush(usuario);
+            gravacao.gravar(usuario);
         } catch (DataIntegrityViolationException erro) {
             // Dois cadastros simultâneos passam pela checagem acima; quem decide é o índice único.
             if (Violacoes.da(erro, "uk_usuarios_email")) {
