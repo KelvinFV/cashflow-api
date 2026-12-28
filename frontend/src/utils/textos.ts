@@ -8,8 +8,12 @@ export const TIPOS_DE_CONTA: Record<TipoConta, string> = {
 
 const NUMERO = new Intl.NumberFormat('pt-BR')
 
+export function formatarNumero(numero: number): string {
+  return NUMERO.format(numero)
+}
+
 export function contar(quantidade: number, singular: string, plural: string): string {
-  return `${NUMERO.format(quantidade)} ${quantidade === 1 ? singular : plural}`
+  return `${formatarNumero(quantidade)} ${quantidade === 1 ? singular : plural}`
 }
 
 export function resumirReaplicacao({ analisadas, alteradas }: Reaplicacao): string {

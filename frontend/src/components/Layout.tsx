@@ -6,6 +6,7 @@ import { Marca } from './Marca'
 
 const PAGINAS = [
   { caminho: '/', nome: 'Transações' },
+  { caminho: '/importar', nome: 'Importar' },
   { caminho: '/contas', nome: 'Contas' },
   { caminho: '/categorias', nome: 'Categorias' },
   { caminho: '/regras', nome: 'Regras' },

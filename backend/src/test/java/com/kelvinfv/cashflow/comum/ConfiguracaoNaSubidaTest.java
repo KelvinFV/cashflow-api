@@ -62,6 +62,16 @@ class ConfiguracaoNaSubidaTest {
                         .isEqualTo("set lock_timeout = '2s'"));
     }
 
+    /** Uma conexão morta não pode prender a thread para sempre. A subida dos testes já migra o banco com o limite. */
+    @Test
+    void deveLimitarAEsperaPelaRespostaDoBanco() {
+        base.withUserConfiguration(SoOPacoteComum.class).withPropertyValues(VARIAVEIS).run(contexto -> {
+            String driver = "spring.datasource.hikari.data-source-properties.";
+            assertThat(contexto.getEnvironment().getProperty(driver + "socketTimeout")).isEqualTo("60");
+            assertThat(contexto.getEnvironment().getProperty(driver + "tcpKeepAlive")).isEqualTo("true");
+        });
+    }
+
     @Configuration
     @ComponentScan(basePackageClasses = ConfiguracaoObrigatoria.class)
     static class SoOPacoteComum {

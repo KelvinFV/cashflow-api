@@ -20,7 +20,8 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 /**
  * Recusa com 413 qualquer corpo acima de 64 KB. Lê o corpo antes do resto da aplicação e conta os bytes
  * recebidos, porque o Content-Length pode não vir (chunked). Fica logo depois do CORS (veja SegurancaConfig).
- * Vale para todas as rotas; a importação de CSV (até 1 MB) terá limite próprio quando existir.
+ * Só ficam de fora as rotas que recebem arquivo: o corpo delas é lido depois da autenticação, com o limite do
+ * multipart (veja EnvioDeArquivo).
  */
 public class LimiteDoCorpo extends OncePerRequestFilter {
 
@@ -30,6 +31,11 @@ public class LimiteDoCorpo extends OncePerRequestFilter {
 
     public LimiteDoCorpo(HandlerExceptionResolver erros) {
         this.erros = erros;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest requisicao) {
+        return EnvioDeArquivo.recebidoPor(requisicao);
     }
 
     @Override

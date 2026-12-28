@@ -34,7 +34,10 @@ dist/
 
 # Extratos reais: nunca vão para o repositório
 *.ofx
+*.[cC][sS][vV]
 extratos/
+# Os de samples/ são fictícios.
+!/samples/*.csv
 
 # Regras locais do Claude Code
 /CLAUDE.md

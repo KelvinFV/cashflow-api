@@ -4,7 +4,7 @@ Só entram aqui decisões que já valem no código. As que ainda não foram impl
 
 ## Isolamento por usuário, com 404
 
-As consultas de contas, categorias, regras e transações filtram pelo usuário do token. Um registro de outro usuário responde 404, igual a um que não existe.
+As consultas de contas, categorias, regras, transações e perfis de importação filtram pelo usuário do token. Um registro de outro usuário responde 404, igual a um que não existe.
 
 - **Motivo:** um 403 confirmaria que aquele id existe.
 - **Custo:** toda consulta nova precisa receber o id do usuário. Esquecer o filtro é uma falha de segurança, por isso há testes para isso.
@@ -99,8 +99,70 @@ Toda conexão da API é aberta com `lock_timeout` de 2 segundos. Quem espera mai
 
 A transação guarda a descrição do lançamento, que nunca muda, além da atual, que pode ser editada.
 
-- **Motivo:** a importação de CSV, ainda planejada, vai precisar reconhecer uma transação repetida mesmo depois de ela ser renomeada.
+- **Motivo:** a importação de CSV reconhece uma transação repetida mesmo depois de ela ser renomeada.
 - **Custo:** o texto fica gravado duas vezes, e cada um tem também a versão normalizada.
+
+## Prévia sem guardar o arquivo
+
+A prévia lê o CSV, mostra a situação de cada linha e não grava nada, nem o arquivo. Na confirmação, a tela envia o arquivo de novo, e a API refaz a leitura e a conferência. Ela grava as linhas novas que a pessoa não desmarcou, em uma transação só: ou todas, ou nenhuma.
+
+- **Motivo:** um extrato é um dado sensível, e guardá-lo exigiria prazo e limpeza. Além disso, os dados podem mudar entre a prévia e a confirmação, e a API não deve confiar no resultado que o navegador devolve.
+- **Custo:** o arquivo é enviado e lido mais de uma vez. O total gravado pode ser diferente do que a prévia mostrou, e a tela explica a diferença.
+
+## Duplicatas por contagem
+
+Dentro de uma conta, duas transações são iguais quando têm a mesma data, o mesmo valor e a mesma descrição original normalizada. Se o banco já tem N iguais, as N primeiras do arquivo são duplicadas e as outras são novas.
+
+O índice que atende essa busca não é único, porque duas compras iguais no mesmo dia são legítimas.
+
+- **Motivo:** dois cafés do mesmo preço no mesmo dia entram os dois, e importar o arquivo de novo não repete nenhum.
+- **Custo:** só conta o que está gravado. Uma transação apagada volta como nova na próxima importação, e o que o banco escrever com outra descrição não é reconhecido. Sem índice único, quem evita a repetição entre importações simultâneas é o [bloqueio da conta](#bloqueio-da-conta-e-vagas-em-memória).
+
+## Perfil reconhecido só pelo cabeçalho igual
+
+O perfil guarda as colunas escolhidas e o cabeçalho do arquivo. Ele só é sugerido para um arquivo com o mesmo separador e os mesmos nomes de coluna, na mesma ordem, sem diferenciar maiúsculas e acentos. Se dois perfis servirem com colunas ou opções diferentes, nenhum é sugerido.
+
+- **Motivo:** conseguir ler as linhas não prova que o perfil é o certo. O de outro banco poderia ler o saldo no lugar do valor, ou trocar os sinais, sem nenhum erro.
+- **Custo:** se o banco mudar o nome de uma coluna, o perfil deixa de ser sugerido. Em arquivos sem cabeçalho, é preciso escolher o perfil na lista.
+
+## Linha duvidosa vira erro, não palpite
+
+A API recusa a linha, com o motivo, quando há mais de uma leitura possível. Exemplos: ano com dois dígitos, valor que parece partido pela vírgula dos centavos, colunas a mais que o cabeçalho, débito e crédito preenchidos juntos e débito com sinal diferente da maioria. As outras linhas seguem normalmente.
+
+Em arquivo separado por vírgula, `-12,50` sem aspas vira dois campos, e o valor lido seria R$ 12,00. Por isso a quantidade de colunas de cada linha é comparada com a do cabeçalho ou, sem ele, com a da maioria. Quando `-12,5` pode ser tanto R$ 12,50 quanto valor 12 e saldo 5, a linha chega com aviso e desmarcada na tela, para a pessoa decidir.
+
+Linhas que começam com "saldo" ou "total" podem ser transações, então não são erro: vêm com aviso e desmarcadas na tela.
+
+- **Motivo:** um valor errado gravado em silêncio é pior que uma linha a menos, que aparece na prévia.
+- **Custo:** algumas linhas corretas são recusadas e precisam ser lançadas à mão.
+
+## Bloqueio da conta e vagas em memória
+
+A gravação bloqueia a conta no banco antes de procurar duplicatas. Outra importação na mesma conta espera e depois já encontra as transações gravadas. Lançamentos manuais não esperam.
+
+Antes disso, a API limita o trabalho em memória: uma importação por usuário (a segunda recebe 409) e quatro arquivos ao mesmo tempo no servidor, contando análises e prévias (o quinto recebe 503).
+
+- **Motivo:** o bloqueio garante que nada se repita. As vagas protegem a memória e as conexões, porque quem não consegue uma é recusado na hora, sem esperar pelo banco.
+- **Custo:** as vagas valem por instância. Com mais de uma, um usuário poderia ter duas importações simultâneas, mas o bloqueio da conta continuaria evitando a repetição.
+
+## Busca de duplicatas com LATERAL
+
+Uma única consulta procura todas as linhas do arquivo. As linhas viram uma tabela com `unnest`, e o `LATERAL` faz uma busca no índice para cada uma.
+
+- **Motivo:** o tempo é previsível. Com 5.000 linhas, em sete cenários, a consulta levou até 0,11 s. Um `JOIN` foi parecido em quase todos, mas levou de 3,7 a 84 s com um plano genérico e estatísticas de quando a tabela estava vazia, porque o PostgreSQL comparou todas as linhas entre si.
+- **Custo:** o SQL é mais longo e específico do PostgreSQL. Os tempos servem para comparar as duas formas, não como garantia.
+
+## Limites pensados para 512 MB
+
+O servidor planejado tem 512 MB de memória. Por isso:
+
+- o arquivo vai até 1 MB e 5.000 linhas de dados;
+- o arquivo enviado fica só na memória, nunca em um arquivo temporário;
+- o Tomcat atende até 30 requisições ao mesmo tempo, em vez das 200 do padrão;
+- cada usuário tem até 50 perfis e 50.000 transações.
+
+- **Motivo:** um CSV ocupa bem mais memória depois de separado em campos, e poucos envios simultâneos poderiam derrubar a API. O teto de transações protege o espaço do banco.
+- **Custo:** um extrato maior precisa ser dividido. O teto de transações não é exato: um lançamento manual durante uma importação pode passar dele em algumas unidades.
 
 ## "Sem categoria" é ausência de categoria
 
@@ -125,17 +187,19 @@ Na API, a edição substitui a descrição e a categoria. Com dados antigos, ela
 
 ## Listagens sem paginação, menos a de transações
 
-As listagens de contas, categorias e regras devolvem tudo o que o usuário tem. A de transações é paginada.
+As listagens de contas, categorias, regras e perfis de importação devolvem tudo o que o usuário tem. A de transações é paginada.
 
-- **Motivo:** uma pessoa costuma ter poucas contas, categorias e regras, e a resposta fica mais simples. Transações se acumulam com o tempo.
-- **Custo:** não há limite de contas nem de categorias por usuário, então essas respostas crescem com elas. As regras vão até 200.
+- **Motivo:** uma pessoa costuma ter poucos itens desses, e a resposta fica mais simples. Transações se acumulam com o tempo.
+- **Custo:** não há limite de contas nem de categorias por usuário, então essas respostas crescem com elas. As regras vão até 200, e os perfis, até 50.
 
 ## Limite de 64 KB no corpo das requisições
 
 Um filtro recusa com 413 qualquer corpo acima de 64 KB. Ele fica depois do CORS e antes da autenticação, e conta os bytes recebidos, porque o `Content-Length` pode não vir.
 
+A exceção são as três rotas que recebem CSV. O corpo delas só é lido depois da autenticação, com até 1 MB para o arquivo e 64 KB para cada uma das outras partes. As demais rotas não aceitam `multipart`.
+
 - **Motivo:** as rotas de cadastro e login são públicas. Sem o limite, qualquer pessoa poderia mandar corpos enormes e ocupar a memória.
-- **Custo:** até 64 KB de cada requisição ficam em memória. A importação de CSV vai precisar de um limite próprio.
+- **Custo:** até 64 KB de cada requisição ficam em memória. Uma rota nova que receba arquivo precisa entrar também na lista de `EnvioDeArquivo`.
 
 ## Token em sessionStorage
 
@@ -153,7 +217,7 @@ As rotas das telas ficam depois do `#`, e o Vite gera os arquivos para o caminho
 
 ## CSS próprio, sem biblioteca de interface
 
-O visual fica em três arquivos, em `frontend/src/estilos`.
+O visual fica em quatro arquivos, em `frontend/src/estilos`.
 
 - **Motivo:** são poucas telas e componentes. Há menos dependências para atualizar e controle total do visual.
 - **Custo:** diálogos, formulários, acessibilidade e adaptação ao celular são responsabilidade do projeto.
@@ -176,5 +240,4 @@ O projeto é desenvolvido com o Claude Code. Os papéis ficam em [.claude/agents
 
 Decididas, mas ainda não implementadas:
 
-- **Deduplicação:** importar o mesmo extrato de novo não deve gravar transações repetidas.
 - **SQL nos relatórios:** os totais serão calculados no banco, não em Java.

@@ -41,6 +41,13 @@ public class RegraService {
         return new AplicadorDeRegras(regras.listarEmOrdem(usuarioId));
     }
 
+    /** Para gravar um lote: nenhuma categoria das regras pode ser excluída até o fim da transação de quem chama. */
+    @Transactional
+    public AplicadorDeRegras aplicadorComCategoriasBloqueadas(Long usuarioId) {
+        regras.bloquearCategorias(usuarioId);
+        return aplicador(usuarioId);
+    }
+
     @Transactional
     public RegraResponse criar(RegraRequest pedido, Long usuarioId) {
         Categoria categoria = categorias.obter(pedido.categoriaId(), usuarioId);

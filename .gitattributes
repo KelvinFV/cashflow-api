@@ -1,0 +1,2 @@
+# Os extratos de exemplo têm codificação e finais de linha de propósito: o git não pode convertê-los.
+samples/*.csv -text

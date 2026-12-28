@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { categorias, contas, regras, transacoes } from '../api/recursos'
+import { categorias, contas, perfis, regras, transacoes } from '../api/recursos'
 import type { FiltroTransacoes } from '../api/tipos'
 
 /** Primeira parte da chave de cada consulta; invalidar por ela alcança todos os filtros e páginas. */
-export type Recurso = 'contas' | 'categorias' | 'regras' | 'transacoes'
+export type Recurso = 'contas' | 'categorias' | 'regras' | 'transacoes' | 'perfis'
 
 const chave = (recurso: Recurso, ...detalhes: unknown[]) => [recurso, ...detalhes]
 
@@ -17,6 +17,10 @@ export function useCategorias() {
 
 export function useRegras() {
   return useQuery({ queryKey: chave('regras'), queryFn: ({ signal }) => regras.listar(signal) })
+}
+
+export function usePerfis() {
+  return useQuery({ queryKey: chave('perfis'), queryFn: ({ signal }) => perfis.listar(signal) })
 }
 
 export function useTransacoes(filtro: FiltroTransacoes, pagina: number, habilitada: boolean) {

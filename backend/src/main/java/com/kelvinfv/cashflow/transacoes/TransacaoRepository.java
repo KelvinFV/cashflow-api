@@ -23,6 +23,8 @@ public interface TransacaoRepository extends JpaRepository<Transacao, Long>, Jpa
     @EntityGraph(attributePaths = {"conta", "categoria"})
     Optional<Transacao> findByIdAndUsuarioId(Long id, Long usuarioId);
 
+    long countByUsuarioId(Long usuarioId);
+
     /** Bloqueia a linha, para a edição e a reaplicação das regras acontecerem uma depois da outra. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transacao t where t.id = :id and t.usuarioId = :usuarioId")

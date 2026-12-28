@@ -7,6 +7,7 @@ import { useSessao } from './hooks/useSessao'
 import { CadastroPage } from './pages/CadastroPage'
 import { CategoriasPage } from './pages/CategoriasPage'
 import { ContasPage } from './pages/ContasPage'
+import { ImportarPage } from './pages/ImportarPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegrasPage } from './pages/RegrasPage'
 import { TransacoesPage } from './pages/TransacoesPage'
@@ -31,6 +32,7 @@ export function App() {
           </Route>
           <Route element={<SoComSessao />}>
             <Route index element={<TransacoesPage />} />
+            <Route path="/importar" element={<ImportarPage />} />
             <Route path="/contas" element={<ContasPage />} />
             <Route path="/categorias" element={<CategoriasPage />} />
             <Route path="/regras" element={<RegrasPage />} />

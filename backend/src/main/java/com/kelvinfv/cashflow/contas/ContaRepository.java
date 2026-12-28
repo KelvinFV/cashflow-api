@@ -15,6 +15,14 @@ public interface ContaRepository extends JpaRepository<Conta, Long> {
 
     boolean existsByIdAndUsuarioId(Long id, Long usuarioId);
 
+    /**
+     * Faz esperar outra importação na mesma conta, e a edição ou exclusão dela. Lançamentos manuais não esperam,
+     * porque a chave estrangeira usa um bloqueio compatível com este.
+     */
+    @Query(nativeQuery = true,
+            value = "select id from contas where id = :id and usuario_id = :usuarioId for no key update")
+    Optional<Long> bloquearParaImportar(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
+
     /** Um único DELETE, para que duas exclusões simultâneas deem 204 e 404, sem erro de concorrência. */
     @Modifying
     @Query("delete from Conta c where c.id = :id and c.usuarioId = :usuarioId")

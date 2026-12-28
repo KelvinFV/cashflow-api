@@ -14,6 +14,11 @@ spring:
       data-source-properties:
         # O detalhe do erro traz o valor da linha (e-mail, nome da conta), que não pode ir para o log.
         logServerErrorDetail: false
+        # Em segundos. Sem limite, uma conexão morta prenderia a thread e a vaga de importação para sempre. Precisa
+        # ser maior que toda espera legítima: 30 s de bloqueio nas migrations, 10 s na reaplicação de regras. Uma
+        # migration com um comando que passe de 60 s vai precisar de um limite maior.
+        socketTimeout: 60
+        tcpKeepAlive: true
   jpa:
     open-in-view: false
     hibernate:
@@ -29,17 +34,28 @@ spring:
       accept-float-as-int: false
   servlet:
     multipart:
-      # A API só recebe JSON. Ligado, um multipart daria 500, porque o LimiteDoCorpo já leu o corpo.
-      # A importação de CSV (etapa 3) vai precisar ligar de novo.
-      enabled: false
+      # Só as rotas de EnvioDeArquivo aceitam multipart. O Tomcat conta os bytes ao ler e responde 413 se passar.
+      max-file-size: 1MB
+      # O arquivo mais 64 KB para o layout, as linhas a ignorar e os cabeçalhos das partes.
+      max-request-size: 1088KB
+      # Maior que o envio inteiro: o extrato fica só na memória, nunca em um arquivo temporário.
+      file-size-threshold: 2MB
   mvc:
     formcontent:
       filter:
-        # Leria formulários de PUT e DELETE antes do LimiteDoCorpo. A API só recebe JSON.
+        # Leria formulários de PUT e DELETE antes do LimiteDoCorpo. A API não recebe formulários assim.
         enabled: false
 
 server:
   port: ${PORT:8080}
+  tomcat:
+    threads:
+      # O padrão é 200. Cada envio fica na memória (até 2 MB com as cópias), e 30 ao mesmo tempo cabem nos 512 MB do
+      # servidor. São três por conexão do pool (10): além disso, os pedidos só esperariam pelo banco.
+      max: 30
+    # Quanto o Tomcat ainda lê e descarta de um envio já recusado. Com o padrão de 2 MB, a conexão caía antes de o
+    # navegador receber o 413 ou o 401. Acima deste teto ela ainda cai, para ninguém prender uma thread à toa.
+    max-swallow-size: 10MB
 
 cashflow:
   jwt:

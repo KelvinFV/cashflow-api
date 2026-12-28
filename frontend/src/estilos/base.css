@@ -128,6 +128,7 @@ select {
 
 /* Recebem foco só por código, para o leitor de tela; não são controles. */
 h1:focus,
+h2:focus,
 main:focus {
   outline: none;
 }

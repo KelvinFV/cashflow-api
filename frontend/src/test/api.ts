@@ -6,6 +6,9 @@ export interface Pedido {
   rota: string
   url: URL
   corpo: unknown
+  /** Partes de um envio de arquivo. */
+  partes?: { arquivo: File; dados: unknown }
+  tipo: string | null
   autorizacao: string | null
 }
 
@@ -46,6 +49,14 @@ export function respostaPresa() {
   return { espera, liberar: (...resposta: Resposta) => liberar(resposta) }
 }
 
+async function lerPartes(formulario: FormData) {
+  const dados = formulario.get('dados')
+  return {
+    arquivo: formulario.get('arquivo') as File,
+    dados: dados instanceof Blob ? (JSON.parse(await dados.text()) as unknown) : undefined,
+  }
+}
+
 /** Troque uma rota a qualquer momento por `api.rotas`. Rota ausente devolve 404. */
 export function simularApi(iniciais: Rotas = {}) {
   const pedidos: Pedido[] = []
@@ -62,6 +73,8 @@ export function simularApi(iniciais: Rotas = {}) {
       rota: `${opcoes?.method} ${url.pathname}`,
       url,
       corpo: typeof opcoes?.body === 'string' ? JSON.parse(opcoes.body) : undefined,
+      partes: opcoes?.body instanceof FormData ? await lerPartes(opcoes.body) : undefined,
+      tipo: new Headers(opcoes?.headers).get('Content-Type'),
       autorizacao: new Headers(opcoes?.headers).get('Authorization'),
     }
     pedidos.push(pedido)

@@ -21,11 +21,15 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.exc.InputCoercionException;
@@ -55,6 +59,12 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
         return invalido(CAMPOS_INVALIDOS, List.of(new ErroCampo(erro.getCampo(), erro.getMessage())));
     }
 
+    /** O tamanho excedido não passa por aqui: é MaxUploadSizeExceededException, que a classe mãe trata como 413. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<Object> envioMalformado() {
+        return responder(Problemas.criar(HttpStatus.BAD_REQUEST, "O envio do arquivo está incompleto ou malformado."));
+    }
+
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<Object> alteracaoSimultanea() {
         return responder(Problemas.criar(HttpStatus.CONFLICT,
@@ -72,6 +82,11 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> tempoEsgotado() {
         return responder(Problemas.criar(HttpStatus.SERVICE_UNAVAILABLE,
                 "A operação demorou demais e foi cancelada, sem alterar nada. Tente de novo mais tarde."));
+    }
+
+    @ExceptionHandler(ServicoOcupadoException.class)
+    public ResponseEntity<Object> servicoOcupado(ServicoOcupadoException erro) {
+        return responder(Problemas.criar(HttpStatus.SERVICE_UNAVAILABLE, erro.getMessage()));
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -130,6 +145,27 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
             return invalido(CAMPOS_INVALIDOS, List.of(new ErroCampo(campo, mensagem)));
         }
         return responder(Problemas.criar(HttpStatus.BAD_REQUEST, "O corpo da requisição está ausente ou malformado."));
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestPart(
+            MissingServletRequestPartException erro, HttpHeaders headers, HttpStatusCode status, WebRequest requisicao) {
+        return invalido(CAMPOS_INVALIDOS,
+                List.of(new ErroCampo(erro.getRequestPartName(), "Esta parte do envio é obrigatória.")));
+    }
+
+    /** Em um envio de arquivo já aceito, o tipo errado só pode ser o da parte "dados". */
+    @Override
+    protected ResponseEntity<Object> handleHttpMediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException erro, HttpHeaders headers, HttpStatusCode status, WebRequest requisicao) {
+        String detalhe = "O tipo de conteúdo enviado não é aceito. Use application/json.";
+        if (erro.getSupportedMediaTypes().contains(MediaType.MULTIPART_FORM_DATA)) {
+            detalhe = "O tipo de conteúdo enviado não é aceito. Use multipart/form-data.";
+        } else if (EnvioDeArquivo.recebidoPor(((ServletWebRequest) requisicao).getRequest())) {
+            detalhe = "A parte \"dados\" precisa ser enviada como application/json.";
+        }
+        return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(Problemas.criar(status, detalhe));
     }
 
     @Override

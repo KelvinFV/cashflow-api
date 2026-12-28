@@ -298,7 +298,9 @@ class CorridasTest extends TesteComTransacoes {
     void deveDevolver409EmTodasAsEscritasQuandoAsTabelasContinuamPresas() throws Exception {
         long regra = novaRegra(ana, "feira", mercado, 1);
         long id = novaTransacao(ana, conta, "Feira", mercado, false);
+        long perfil = novoPerfil(ana, "Banco");
         List<String> antes = fotografiaDoBanco();
+        Map<String, Object> novoPerfil = perfil("Outro", layout());
         Map<String, Object> novaConta = campos("nome", "Outra", "tipo", "CORRENTE");
         Map<String, Object> novaRegra = campos("texto", "pix", "categoriaId", lazer, "prioridade", 1);
         List<Callable<MockHttpServletResponse>> pedidos = List.of(
@@ -317,13 +319,19 @@ class CorridasTest extends TesteComTransacoes {
                 () -> pedir(POST, TRANSACOES, campos("contaId", conta, "data", "2031-03-10", "descricao", "Pix",
                         "valorCentavos", 1)),
                 () -> pedir(PUT, TRANSACOES + "/" + id, campos("descricao", "Outra", "categoriaId", lazer)),
-                () -> pedir(DELETE, TRANSACOES + "/" + id, null));
+                () -> pedir(DELETE, TRANSACOES + "/" + id, null),
+                () -> pedir(POST, PERFIS, novoPerfil),
+                () -> pedir(PUT, PERFIS + "/" + perfil, novoPerfil),
+                () -> pedir(DELETE, PERFIS + "/" + perfil, null),
+                () -> enviarArquivo(IMPORTACOES, extrato("10/03/2031;Pix;1,00"),
+                        campos("contaId", conta, "layout", layout()), tokenAna));
 
         List<MockHttpServletResponse> respostas = new ArrayList<>();
-        // Sete por vez, para caberem no pool de dez conexões junto com a transação que prende as tabelas.
-        try (ExecutorService executor = Executors.newFixedThreadPool(7)) {
+        // Nove por vez: com a transação que prende as tabelas, enchem o pool de dez conexões.
+        try (ExecutorService executor = Executors.newFixedThreadPool(9)) {
             new TransactionTemplate(gerenciador).executeWithoutResult(transacao -> {
-                jdbc.execute("lock table usuarios, contas, categorias, regras, transacoes in exclusive mode");
+                jdbc.execute("lock table usuarios, contas, categorias, regras, transacoes, "
+                        + "perfis_de_importacao in exclusive mode");
                 List<Future<MockHttpServletResponse>> futuros = pedidos.stream().map(executor::submit).toList();
                 for (Future<MockHttpServletResponse> futuro : futuros) {
                     try {

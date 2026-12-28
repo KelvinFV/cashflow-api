@@ -69,7 +69,10 @@ export function TransacoesPage() {
         </Vazio>
       ) : (
         <Vazio titulo="Nenhuma transação ainda">
-          <p>Lance a primeira despesa ou receita para ela aparecer aqui.</p>
+          <p>Lance a primeira despesa ou receita, ou traga várias de uma vez do extrato do banco.</p>
+          <Link className="botao" to="/importar">
+            Importar um extrato
+          </Link>
         </Vazio>
       )
     }

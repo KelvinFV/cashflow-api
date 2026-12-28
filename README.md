@@ -1,6 +1,6 @@
 # CashFlow
 
-App de finanças pessoais, em construção. Já dá para lançar receitas e despesas pelas telas e deixar que regras escolham a categoria pela descrição. A API é em Spring Boot e o frontend, em React.
+App de finanças pessoais, em construção. Já dá para lançar receitas e despesas, importar o extrato do banco em CSV e deixar que regras escolham a categoria pela descrição. A API é em Spring Boot e o frontend, em React.
 
 <!-- TODO: link da demo -->
 <!-- TODO: aviso de que o servidor grátis leva até 1 minuto para acordar (quando houver deploy) -->
@@ -11,6 +11,9 @@ App de finanças pessoais, em construção. Já dá para lançar receitas e desp
 - Criar um cadastro e entrar com e-mail e senha. Cada pessoa só vê os próprios dados.
 - Organizar o dinheiro em contas: corrente, cartão ou carteira.
 - Lançar despesas e receitas em reais, corrigir a descrição e a categoria, e apagar o que foi lançado errado.
+- Importar extratos e faturas em CSV. O app sugere o que é cada coluna e mostra uma prévia com as linhas novas, duplicadas e com erro. Nada é gravado antes da confirmação.
+- Importar de novo o mesmo período sem repetir o que já entrou, mesmo que a transação tenha sido renomeada.
+- Salvar as colunas de cada banco como perfil. Um arquivo com o mesmo cabeçalho já vem configurado.
 - Encontrar transações por texto, período, conta e categoria.
 - Começar com uma lista pronta de categorias e adaptá-la.
 - Criar regras: se a descrição contém o texto da regra, a transação recebe a categoria dela. Maiúsculas e acentos não fazem diferença.
@@ -33,6 +36,13 @@ Para desenvolvedores, a API tem documentação interativa com Swagger e devolve 
 | POST | `/api/regras/reaplicar` | Sim |
 | GET, POST | `/api/transacoes` | Sim |
 | GET, PUT, DELETE | `/api/transacoes/{id}` | Sim |
+| POST | `/api/importacoes/analise` | Sim |
+| POST | `/api/importacoes/previa` | Sim |
+| POST | `/api/importacoes` | Sim |
+| GET, POST | `/api/importacoes/perfis` | Sim |
+| GET, PUT, DELETE | `/api/importacoes/perfis/{id}` | Sim |
+
+As três rotas que recebem arquivo usam `multipart/form-data`, com a parte `arquivo` e a parte `dados`, em JSON (opcional na análise). A análise sugere as colunas, a prévia confere sem gravar e a última grava.
 
 <!-- TODO: capturas das telas em docs/imagens/ -->
 
@@ -43,8 +53,8 @@ Linha cheia: já existe. Linha tracejada: planejado.
 ```mermaid
 flowchart LR
     subgraph front["Frontend React"]
-        telas["cadastro, login, transações, contas, categorias, regras"]
-        telasFuturas["painel com gráficos, importação CSV (planejados)"]
+        telas["cadastro, login, transações, importação CSV, contas, categorias, regras"]
+        telasFuturas["painel com gráficos (planejado)"]
     end
 
     telas --> api
@@ -56,13 +66,15 @@ flowchart LR
         contas["contas"]
         categorias["categorias: categorias e regras"]
         transacoes["transacoes"]
-        futuros["importação CSV, orçamentos, metas, relatórios (planejados)"]
+        importacao["importacao: análise, prévia, gravação e perfis"]
+        futuros["orçamentos, metas, relatórios (planejados)"]
     end
 
     auth --> banco[("PostgreSQL + Flyway")]
     contas --> banco
     categorias --> banco
     transacoes --> banco
+    importacao --> banco
     futuros -.-> banco
 
     classDef planejado stroke-dasharray: 5 5
@@ -74,6 +86,9 @@ flowchart LR
 - Dados de outro usuário respondem 404, como se não existissem, e o banco impede ligar dados de usuários diferentes.
 - Dinheiro em centavos, em número inteiro.
 - Regras reaplicadas em um único `UPDATE` no banco.
+- Prévia da importação sem guardar o arquivo: a confirmação confere tudo de novo.
+- Duplicatas reconhecidas por contagem, porque duas compras iguais no mesmo dia são possíveis.
+- Linha duvidosa do CSV vira erro, em vez de palpite.
 - JWT com o suporte do próprio Spring Security, sem biblioteca extra.
 - Conflitos decididos pelas restrições únicas do banco.
 - O jar não sobe se faltar configuração sensível.
@@ -153,7 +168,31 @@ O `npm install` só é necessário na primeira vez. Abra http://localhost:5173. 
 
 Se a regra for criada depois da transação, use **Reaplicar às transações antigas**, em **Regras**.
 
-### 5. Alternativa para desenvolvedores: Swagger
+### 5. Testar a importação com os arquivos de exemplo
+
+A pasta [samples/](samples) tem três arquivos com dados fictícios. Os números abaixo valem para contas novas, sem transações.
+
+1. Em **Contas**, crie uma conta corrente e um cartão de crédito.
+2. Em **Importar**, escolha a conta corrente e o arquivo `banco-aurora.csv`. Confira as colunas e clique em **Ver a prévia**.
+3. A prévia mostra 31 linhas novas e 1 com erro. O erro é proposital: a linha 19 tem a data 31/11, que não existe. Clique em **Importar 31 transações**.
+4. Faça a prévia do mesmo arquivo na mesma conta. Agora são 0 novas, 31 duplicadas e o mesmo erro.
+5. Ainda na conta corrente, importe `banco-aurora-sobreposto.csv`, que repete parte de novembro. São 13 novas e 12 duplicadas.
+6. Escolha o cartão e o arquivo `cartao-horizonte.csv`. É uma fatura, em que as compras aparecem positivas: marque **Inverter o sinal** antes da prévia. São 29 novas, com as compras como despesa.
+
+Para usar o seu próprio extrato, guarde o arquivo fora do repositório ou na pasta `extratos/`. O `.gitignore` ignora essa pasta e qualquer CSV fora de `samples/`.
+
+Limites da importação:
+
+| Limite | Valor | Resposta da API |
+| --- | --- | --- |
+| Tamanho do arquivo | 1 MB | 413 |
+| Linhas de dados por arquivo | 5.000 | 400 |
+| Importações ao mesmo tempo, por usuário | 1 | 409 |
+| Arquivos em processamento ao mesmo tempo, no servidor | 4 | 503 |
+| Perfis por usuário | 50 | 409 |
+| Transações por usuário, somando as lançadas à mão | 50.000 | 409 |
+
+### 6. Alternativa para desenvolvedores: Swagger
 
 1. Abra http://localhost:8080/swagger-ui.html.
 2. Execute `POST /api/auth/cadastro` ou `POST /api/auth/login`.
@@ -213,6 +252,8 @@ O valor fica gravado no build. Para mudá-lo na sua máquina, copie `frontend/.e
 
 <!-- TODO: selo do CI -->
 
+São 882 testes no backend e 334 no frontend.
+
 ### Backend
 
 Os testes de integração usam o PostgreSQL local e apagam os dados do banco `cashflow_test`. Eles se recusam a limpar um banco com outro nome.
@@ -255,11 +296,19 @@ O `build:local` usa a API deste computador e precisa de `VITE_API_URL=http://loc
 - Até 200 regras por usuário.
 - Criar ou alterar uma regra não muda as transações já lançadas: é preciso reaplicar.
 
+Na importação de CSV:
+
+- Um valor sem sinal, com uma coluna separada dizendo se é débito ou crédito (D/C), ainda não é aceito. A tela avisa quando encontra uma coluna assim.
+- Datas só em `dd/mm/aaaa` ou `aaaa-mm-dd`. Ano com dois dígitos vira erro na linha.
+- Em arquivo separado por vírgula, uma descrição com vírgula sem aspas seguida de um número com centavos (`LOJA, 45.00`) pode ser lida como valor em alguns formatos. Confira os totais da prévia.
+- Uma transação apagada volta como nova se o arquivo for importado de novo.
+- Sair da tela no meio perde o andamento: é preciso escolher o arquivo de novo.
+- O controle de importações simultâneas fica na memória, então vale para cada instância da API.
+
 ## Próximas etapas
 
 Nada desta lista existe ainda:
 
-- Importação de extrato CSV, com tela de prévia e detecção de duplicatas.
 - Orçamentos, metas, relatórios e painel com gráficos.
 - Modo demo.
 - CI e deploy.

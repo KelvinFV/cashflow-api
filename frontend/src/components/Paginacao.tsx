@@ -5,11 +5,20 @@ interface Props {
   pagina: number
   totalPaginas: number
   totalItens: number
-  carregando: boolean
+  carregando?: boolean
+  /** O que está sendo contado, no singular e no plural. */
+  unidade?: readonly [string, string]
   onMudar: (pagina: number) => void
 }
 
-export function Paginacao({ pagina, totalPaginas, totalItens, carregando, onMudar }: Props) {
+export function Paginacao({
+  pagina,
+  totalPaginas,
+  totalItens,
+  carregando = false,
+  unidade = ['transação', 'transações'],
+  onMudar,
+}: Props) {
   /** Usa aria-disabled porque disabled tiraria o foco do teclado do botão a cada página. */
   function irPara(nova: number) {
     const parado = carregando || nova < 0 || nova >= totalPaginas
@@ -19,7 +28,7 @@ export function Paginacao({ pagina, totalPaginas, totalItens, carregando, onMuda
   return (
     <nav className="paginacao" aria-label="Páginas">
       <p>
-        {contar(totalItens, 'transação', 'transações')}
+        {contar(totalItens, ...unidade)}
         {totalPaginas > 1 && `, página ${pagina + 1} de ${totalPaginas}`}
       </p>
       {totalPaginas > 1 && (

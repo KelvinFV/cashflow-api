@@ -23,7 +23,7 @@ final class Problemas {
             case 405 -> "Este método HTTP não é aceito nesta rota.";
             case 406 -> "O formato de resposta pedido não está disponível.";
             case 413 -> "O conteúdo enviado é grande demais.";
-            case 415 -> "O tipo de conteúdo enviado não é aceito. Use application/json.";
+            case 415 -> "O tipo de conteúdo enviado não é aceito.";
             default -> status.is5xxServerError()
                     ? "Ocorreu um erro inesperado. Tente novamente mais tarde."
                     : "A requisição não pôde ser processada.";

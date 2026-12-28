@@ -27,7 +27,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** A Bia tenta alcançar os dados da Ana por todas as rotas da etapa 2. */
+/** A Bia tenta alcançar os dados da Ana por todas as rotas com dados do usuário. */
 class IsolamentoTest extends TesteComTransacoes {
 
     private static final Set<String> ROTAS = Set.of(
@@ -36,7 +36,12 @@ class IsolamentoTest extends TesteComTransacoes {
             "GET /api/regras", "POST /api/regras", "GET /api/regras/{id}", "PUT /api/regras/{id}",
             "DELETE /api/regras/{id}", "POST /api/regras/reaplicar",
             "GET /api/transacoes", "POST /api/transacoes", "GET /api/transacoes/{id}", "PUT /api/transacoes/{id}",
-            "DELETE /api/transacoes/{id}");
+            "DELETE /api/transacoes/{id}",
+            "POST /api/importacoes/analise", "POST /api/importacoes/previa", "POST /api/importacoes",
+            "GET /api/importacoes/perfis", "POST /api/importacoes/perfis", "GET /api/importacoes/perfis/{id}",
+            "PUT /api/importacoes/perfis/{id}", "DELETE /api/importacoes/perfis/{id}");
+
+    private static final Set<String> COM_ARQUIVO = Set.of(IMPORTACOES + "/previa", IMPORTACOES);
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -46,6 +51,7 @@ class IsolamentoTest extends TesteComTransacoes {
     private long categoriaDaAna;
     private long regraDaAna;
     private long transacaoDaAna;
+    private long perfilDaAna;
     private long contaDaBia;
     private long categoriaDaBia;
     private long regraDaBia;
@@ -57,6 +63,7 @@ class IsolamentoTest extends TesteComTransacoes {
         categoriaDaAna = novaCategoria(ana, "Categoria secreta");
         regraDaAna = novaRegra(ana, "regra secreta", categoriaDaAna, 1);
         transacaoDaAna = novaTransacao(ana, contaDaAna, "Transação secreta", categoriaDaAna, false);
+        perfilDaAna = novoPerfil(ana, "Perfil secreto");
         contaDaBia = novaConta(bia, "Banco");
         categoriaDaBia = novaCategoria(bia, "Mercado");
         regraDaBia = novaRegra(bia, "feira", categoriaDaBia, 1);
@@ -83,8 +90,10 @@ class IsolamentoTest extends TesteComTransacoes {
         String regra = "Regra não encontrada.";
         String transacao = "Transação não encontrada.";
         String conta = "Conta não encontrada.";
+        String perfil = "Perfil não encontrado.";
         LongFunction<Map<String, Object>> semCorpo = id -> null;
         LongFunction<Map<String, Object>> novoNome = id -> campos("nome", "Invadida");
+        LongFunction<Map<String, Object>> importacao = id -> campos("contaId", id, "layout", layout());
         return Stream.of(
                 new Tentativa("ler categoria", GET, categoria, id -> CATEGORIAS + "/" + id, semCorpo,
                         t -> t.categoriaDaAna),
@@ -111,7 +120,15 @@ class IsolamentoTest extends TesteComTransacoes {
                         semCorpo, t -> t.categoriaDaAna),
                 // Com transações, a conta própria daria 409: a alheia não pode revelar isso.
                 new Tentativa("apagar conta com transações", DELETE, conta, id -> CONTAS + "/" + id, semCorpo,
-                        t -> t.contaDaAna));
+                        t -> t.contaDaAna),
+                new Tentativa("ler perfil", GET, perfil, id -> PERFIS + "/" + id, semCorpo, t -> t.perfilDaAna),
+                new Tentativa("alterar perfil", PUT, perfil, id -> PERFIS + "/" + id,
+                        id -> perfil("Invadido", layout()), t -> t.perfilDaAna),
+                new Tentativa("apagar perfil", DELETE, perfil, id -> PERFIS + "/" + id, semCorpo,
+                        t -> t.perfilDaAna),
+                new Tentativa("prever na conta", POST, conta, id -> IMPORTACOES + "/previa", importacao,
+                        t -> t.contaDaAna),
+                new Tentativa("importar na conta", POST, conta, id -> IMPORTACOES, importacao, t -> t.contaDaAna));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -147,6 +164,23 @@ class IsolamentoTest extends TesteComTransacoes {
         mvc.perform(requisicao(GET, TRANSACOES + "?texto=secreta", tokenBia)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.itens", hasSize(0)))
                 .andExpect(jsonPath("$.totalItens").value(0));
+        mvc.perform(requisicao(GET, PERFIS, tokenBia)).andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    /** O perfil da Ana tem o cabeçalho do arquivo, e as regras e transações dela casam com ele. */
+    @Test
+    void naoDeveUsarDadosDeOutroUsuarioNaImportacao() throws Exception {
+        byte[] arquivo = extrato("10/03/2031;Transação secreta;-10,00", "10/03/2031;Regra secreta;-5,00");
+
+        assertThat(corpo(enviarArquivo(IMPORTACOES + "/analise", arquivo, null, tokenAna)))
+                .contains("\"perfilId\":" + perfilDaAna);
+        assertThat(corpo(enviarArquivo(IMPORTACOES + "/analise", arquivo, null, tokenBia)))
+                .contains("\"perfilId\":null");
+        Map<String, Object> pedido = campos("contaId", contaDaBia, "layout", layout());
+        assertThat(corpo(enviarArquivo(IMPORTACOES + "/previa", arquivo, pedido, tokenBia)))
+                .contains("\"novas\":2,\"duplicadas\":0").contains("\"categoria\":null")
+                .doesNotContain("Categoria secreta");
     }
 
     @Test
@@ -156,12 +190,19 @@ class IsolamentoTest extends TesteComTransacoes {
         long categoria = idDe(criar(CATEGORIAS, campos("nome", "Nova", "usuarioId", ana.getId())));
         long regra = idDe(criar(REGRAS, campos("texto", "a", "prioridade", 1, "categoriaId", categoriaDaBia,
                 "usuarioId", ana.getId())));
+        long perfil = idDe(criar(PERFIS, campos("nome", "Novo", "layout", layout(),
+                "cabecalho", List.of("data", "descricao", "valor"), "usuarioId", ana.getId())));
+        assertThat(enviarArquivo(IMPORTACOES, extrato("01/12/2026;Importada;1,00"), campos("contaId", contaDaBia,
+                "layout", layout(), "usuarioId", ana.getId()), tokenBia).getStatus()).isEqualTo(201);
         long transacao = idDe(criar(TRANSACOES, campos("contaId", contaDaBia, "data", "2031-03-10",
                 "descricao", "Nova", "valorCentavos", 1, "usuarioId", ana.getId())));
 
         assertThat(linha("categorias", categoria)).containsEntry("usuario_id", bia.getId());
         assertThat(linha("regras", regra)).containsEntry("usuario_id", bia.getId());
         assertThat(linha("transacoes", transacao)).containsEntry("usuario_id", bia.getId());
+        assertThat(linha("perfis_de_importacao", perfil)).containsEntry("usuario_id", bia.getId());
+        assertThat(jdbc.queryForObject("select usuario_id from transacoes where descricao = 'Importada'", Long.class))
+                .isEqualTo(bia.getId());
         assertThat(linhasDaAna()).isEqualTo(daAna);
     }
 
@@ -184,7 +225,8 @@ class IsolamentoTest extends TesteComTransacoes {
         Set<String> existentes = new TreeSet<>();
         mapeamentos.getHandlerMethods().forEach((mapeamento, metodo) -> {
             String pacote = metodo.getBeanType().getPackageName();
-            if (pacote.endsWith(".categorias") || pacote.endsWith(".transacoes")) {
+            if (pacote.endsWith(".categorias") || pacote.endsWith(".transacoes")
+                    || pacote.endsWith(".importacao")) {
                 mapeamento.getMethodsCondition().getMethods().forEach(verbo -> mapeamento.getPatternValues()
                         .forEach(caminho -> existentes.add(verbo + " " + caminho)));
             }
@@ -210,6 +252,9 @@ class IsolamentoTest extends TesteComTransacoes {
     }
 
     private MockHttpServletResponse pedir(HttpMethod metodo, String rota, Map<String, Object> corpo) throws Exception {
+        if (COM_ARQUIVO.contains(rota)) {
+            return enviarArquivo(rota, extrato("01/12/2026;Invadida;1,00"), corpo, tokenBia);
+        }
         return executar(corpo == null
                 ? requisicao(metodo, rota, tokenBia) : requisicao(metodo, rota, tokenBia, corpo));
     }

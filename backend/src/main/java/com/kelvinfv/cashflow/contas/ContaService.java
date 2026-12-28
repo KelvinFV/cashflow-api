@@ -77,7 +77,7 @@ public class ContaService {
         }
     }
 
-    private static NaoEncontradoException naoEncontrada() {
+    public static NaoEncontradoException naoEncontrada() {
         return new NaoEncontradoException("Conta não encontrada.");
     }
 }

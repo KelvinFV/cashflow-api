@@ -32,6 +32,10 @@ public class TransacaoService {
     private static final LocalDate DATA_MINIMA = LocalDate.of(1900, 1, 1);
     private static final LocalDate DATA_MAXIMA = LocalDate.of(2999, 12, 31);
 
+    public static final String DATA_FORA_DA_FAIXA = "A data precisa ficar entre 1900 e 2999.";
+
+    static final int MAXIMO_POR_USUARIO = 50_000;
+
     private static final Sort MAIS_RECENTES = Sort.by(Sort.Direction.DESC, "data", "id");
 
     private final TransacaoRepository transacoes;
@@ -79,8 +83,20 @@ public class TransacaoService {
         Categoria categoria = manual
                 ? categorias.obter(pedido.categoriaId(), usuarioId)
                 : regras.aplicador(usuarioId).categoriaPara(pedido.descricao()).orElse(null);
+        conferirTeto(1, usuarioId);
         return salvar(new Transacao(usuarioId, conta, pedido.data(), pedido.descricao(), pedido.valorCentavos(),
                 categoria, manual, clock.instant().truncatedTo(ChronoUnit.MICROS)));
+    }
+
+    /**
+     * Não bloqueia nada: um lançamento à mão durante a importação pode passar do teto em algumas unidades, o que é
+     * melhor que fazer um esperar pelo outro. O teto protege o espaço do banco e não precisa ser exato.
+     */
+    public void conferirTeto(int novas, Long usuarioId) {
+        if (novas > 0 && transacoes.countByUsuarioId(usuarioId) + novas > MAXIMO_POR_USUARIO) {
+            throw new ConflitoException("O máximo é de 50.000 transações por usuário, e ele seria ultrapassado. "
+                    + "Exclua algumas para continuar.");
+        }
     }
 
     @Transactional
@@ -114,9 +130,14 @@ public class TransacaoService {
     }
 
     private static void validarData(String campo, LocalDate data) {
-        if (data != null && (data.isBefore(DATA_MINIMA) || data.isAfter(DATA_MAXIMA))) {
-            throw new CampoInvalidoException(campo, "A data precisa ficar entre 1900 e 2999.");
+        if (data != null && !dataPermitida(data)) {
+            throw new CampoInvalidoException(campo, DATA_FORA_DA_FAIXA);
         }
+    }
+
+    /** A importação usa a mesma faixa. */
+    public static boolean dataPermitida(LocalDate data) {
+        return !data.isBefore(DATA_MINIMA) && !data.isAfter(DATA_MAXIMA);
     }
 
     private static Specification<Transacao> filtrar(TransacaoFiltro filtro, Long usuarioId) {
@@ -159,10 +180,15 @@ public class TransacaoService {
                 if (transacao.isCategoriaManual()) {
                     throw CategoriaService.naoEncontrada();
                 }
-                throw new ConflitoException("As regras mudaram durante a operação. Tente de novo.");
+                throw regrasMudaram();
             }
             throw erro;
         }
+    }
+
+    /** A categoria escolhida por uma regra foi excluída antes da gravação. */
+    public static ConflitoException regrasMudaram() {
+        return new ConflitoException("As regras mudaram durante a operação. Tente de novo.");
     }
 
     private static NaoEncontradoException contaNaoEncontrada() {

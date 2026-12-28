@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(RelogioDeTesteConfig.class)
 public abstract class TesteDeIntegracao {
 
-    protected static final String ORIGEM_PERMITIDA = "https://app.exemplo.test";
+    public static final String ORIGEM_PERMITIDA = "https://app.exemplo.test";
 
     private static final String BANCO_DE_TESTE = "cashflow_test";
 
@@ -78,7 +78,7 @@ public abstract class TesteDeIntegracao {
         if (!BANCO_DE_TESTE.equals(banco)) {
             throw new IllegalStateException("Os testes só podem limpar " + BANCO_DE_TESTE + ", e não " + banco);
         }
-        jdbc.execute("truncate table transacoes, regras, categorias, contas, usuarios");
+        jdbc.execute("truncate table perfis_de_importacao, transacoes, regras, categorias, contas, usuarios");
         relogio.reiniciar();
     }
 
