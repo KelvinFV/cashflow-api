@@ -1,5 +1,7 @@
 # Como publicar o CashFlow
 
+**Este guia é opcional.** O app não está publicado e roda localmente, como explica o [README](../README.md#como-rodar). Siga os passos abaixo só se quiser colocar uma demo no ar.
+
 Um passo por vez, na ordem. Cada passo diz o que você deve ver antes de seguir para o próximo.
 
 São três serviços:
@@ -12,7 +14,7 @@ São três serviços:
 
 **Antes de começar, saiba que:**
 
-- **Este roteiro ainda não foi testado.** A imagem Docker nunca foi montada, o CI nunca rodou, e nada foi conferido no Linux, no Neon nem no Render. Pode aparecer algum problema que não está previsto aqui.
+- **Este roteiro ainda não foi seguido até o fim.** O CI já passou no GitHub, no Linux, e a imagem Docker subiu com 512 MB de memória. Nada foi conferido no Neon, no Render nem no GitHub Pages. Pode aparecer algum problema que não está previsto aqui.
 - Os nomes de botões e menus do Neon, do Render e do GitHub podem mudar. Se não achar um nome exato, procure o mais parecido.
 - Senhas e segredos vão só no painel do Render. Nunca em um arquivo do projeto, em um commit, em um print ou em um chat.
 
@@ -213,7 +215,7 @@ Testar-Login "teste-b-$(Get-Random)@exemplo.com" -Forjar
 
 ### 6.3. Atualizar o README
 
-Com tudo certo, siga os comentários `TODO` do [README](../README.md): tire o "publicação em andamento" e o parágrafo "Ainda não verificado". Atualize também o aviso no começo deste arquivo.
+Com tudo certo, atualize o [README](../README.md): no começo, troque a frase que diz que não há versão online pelo link da demo e avise que a primeira entrada pode levar cerca de 1 minuto. Em **Modo demo** e **Deploy**, atualize o que diz que o app não está publicado. Atualize também os avisos no começo deste arquivo.
 
 ### 6.4. Dias depois, olhar o tamanho do banco
 

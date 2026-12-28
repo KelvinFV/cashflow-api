@@ -4,16 +4,13 @@
 
 App de finanças pessoais que importa o extrato do banco em CSV, separa os gastos por categoria e mostra em um painel para onde foi o dinheiro. Também tem orçamentos por mês e metas. A API é em Spring Boot e o frontend, em React.
 
-<!-- TODO: quando a demo estiver no ar, apague " (publicação em andamento: o link ainda não funciona)" da linha abaixo, e este comentário. -->
-**Demo:** https://kelvinfv.github.io/cashflow-api/ (publicação em andamento: o link ainda não funciona)
-
-Clique em **Entrar como visitante**: não precisa de cadastro. O servidor é gratuito e dorme sem uso, então a primeira entrada pode levar cerca de 1 minuto.
+O projeto roda no seu computador e não tem uma versão online. Veja as [telas](#telas) ou siga [Como rodar](#como-rodar). Para explorar com um ano de dados fictícios, sem cadastro, use o [modo demo](#7-testar-o-modo-demo).
 
 ![Painel de dezembro de 2026 com receitas, despesas e saldo do mês, gráfico de gastos por categoria e lista dos lugares com maior gasto](docs/imagens/painel.jpg)
 
 ## Funcionalidades
 
-- Entrar como visitante, com um ano de dados fictícios, ou criar um cadastro e entrar com e-mail e senha. Cada pessoa só vê os próprios dados.
+- Criar um cadastro e entrar com e-mail e senha ou, no modo demo, entrar como visitante, com um ano de dados fictícios. Cada pessoa só vê os próprios dados.
 - Ver no painel as receitas, as despesas e o saldo de um mês, os gastos por categoria, os cinco lugares com maior gasto e a evolução em 12 meses.
 - Comparar as despesas do mês com a média de até três meses anteriores.
 - Definir um orçamento por categoria e mês, com aviso a partir de 80% do limite, e copiar os do mês anterior.
@@ -51,6 +48,8 @@ Todas com dados fictícios.
 
 ## Modo demo
 
+O modo demo vem desligado. Ele foi feito para uma versão pública do app, e também funciona localmente: veja [Testar o modo demo](#7-testar-o-modo-demo).
+
 - Cada visitante recebe uma cópia própria dos dados: 12 meses de transações, duas contas, regras, orçamentos e metas. Ninguém vê nem altera a cópia de outra pessoa.
 - Ao clicar em **Sair**, a cópia é apagada.
 - A visita vence em 1 hora. Depois disso, ninguém acessa mais os dados, e a próxima limpeza os apaga. Ela roda às 3h (horário de Brasília), quando o servidor sobe e quando entra outro visitante.
@@ -58,8 +57,6 @@ Todas com dados fictícios.
 - **Não importe um extrato real na demo.** A tela de importação oferece arquivos de exemplo.
 
 Quem cria um cadastro, em vez de visitar, tem os dados guardados sem prazo.
-
-Para testar na sua máquina, veja [Testar o modo demo](#7-testar-o-modo-demo).
 
 ## Arquitetura
 
@@ -402,7 +399,7 @@ Em IPv6, a contagem é por rede /64, e a rede /48 tem um limite próprio, com o 
 
 ## Testes
 
-São 1320 testes no backend e 874 no frontend. O GitHub Actions está configurado para rodar todos a cada push na `main` e a cada pull request, e também para montar a imagem Docker e testá-la com 512 MB de memória.
+São 1320 testes no backend e 874 no frontend. O GitHub Actions roda todos a cada push na `main` e a cada pull request. Ele também monta a imagem Docker e a testa com 512 MB de memória.
 
 ### Backend
 
@@ -471,10 +468,9 @@ Na importação de CSV:
 
 ## Deploy
 
-Banco no Neon, API no Render (com o [Dockerfile](backend/Dockerfile)) e frontend no GitHub Pages. O passo a passo, com as variáveis e os testes de conferência, está em [docs/deploy.md](docs/deploy.md).
+O app não está publicado. O projeto está preparado para isso, com o banco no Neon, a API no Render (com o [Dockerfile](backend/Dockerfile)) e o frontend no GitHub Pages. O passo a passo opcional, com as variáveis e os testes de conferência, está em [docs/deploy.md](docs/deploy.md).
 
-<!-- TODO: apague ou atualize este parágrafo depois do primeiro deploy. -->
-**Ainda não verificado:** a imagem Docker nunca foi montada, o CI nunca rodou, e nada foi testado no Linux, no Neon nem no Render. Até aqui, os testes rodaram só no Windows.
+**O que já foi verificado:** os testes passam no Windows e no Linux (GitHub Actions), e a imagem Docker sobe e responde com 512 MB de memória. Nada foi testado no Neon, no Render nem no GitHub Pages.
 
 ## Licença
 
