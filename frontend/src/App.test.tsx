@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from './test/usuario'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { queryClient } from './api/queryClient'
 import { iniciarSessao } from './api/sessao'
@@ -32,6 +32,7 @@ function enviados(rota: string) {
 }
 
 beforeEach(() => {
+  window.location.hash = '#/transacoes'
   pedidos.length = 0
   rotas = {
     'GET /api/contas': () => [200, [{ id: 5, nome: 'Banco', tipo: 'CORRENTE', criadoEm: '2026-01-01T00:00:00Z' }]],
@@ -49,12 +50,14 @@ beforeEach(() => {
   })
 })
 
-it('entra sem enviar Authorization e mostra a lista', async () => {
+it('entra sem enviar Authorization, cai no Painel e mostra a lista', async () => {
   rotas['POST /api/auth/login'] = () => [200, SESSAO]
   render(<App />)
   await userEvent.type(await screen.findByLabelText('E-mail'), 'ana@exemplo.com')
   await userEvent.type(screen.getByLabelText('Senha'), 'senha-ficticia{Enter}')
 
+  expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Transações' }))
   expect(await screen.findByText('Padaria')).toBeInTheDocument()
   expect(enviados('POST /api/auth/login')).toHaveLength(1)
   expect(enviados('POST /api/auth/login')[0]?.autorizacao).toBeNull()

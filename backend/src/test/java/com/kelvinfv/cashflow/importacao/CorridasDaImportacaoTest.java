@@ -140,7 +140,7 @@ class CorridasDaImportacaoTest extends TesteComTransacoes {
     void deveDevolverConflitoQuandoACategoriaSomeAntesDaGravacao() {
         AplicadorDeRegras lidas = regras.aplicador(ana.getId());
         categorias.excluir(mercado, ana.getId());
-        RegraService antigas = new RegraService(null, null, null) {
+        RegraService antigas = new RegraService(null, null, null, null) {
             @Override
             public AplicadorDeRegras aplicadorComCategoriasBloqueadas(Long usuarioId) {
                 return lidas;

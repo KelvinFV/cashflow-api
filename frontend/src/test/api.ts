@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import type { Autenticacao, Categoria, Conta, Pagina, Transacao } from '../api/tipos'
+import type { Autenticacao, Categoria, Conta, Meta, Orcamento, Pagina, ResumoMensal, Transacao } from '../api/tipos'
 
 /** API simulada no fetch: os testes passam pelo cliente de verdade, sem rede. */
 export interface Pedido {
@@ -42,6 +42,45 @@ export function pagina(itens: Transacao[], outros: Partial<Pagina<Transacao>> = 
   return { itens, pagina: 0, tamanho: 20, totalItens: itens.length, totalPaginas: itens.length ? 1 : 0, ...outros }
 }
 
+export function orcamento(outros: Partial<Orcamento> = {}): Orcamento {
+  return {
+    id: 1,
+    mes: '2026-12',
+    categoria: MERCADO,
+    limiteCentavos: 50_000,
+    gastoCentavos: 32_000,
+    percentual: 64,
+    situacao: 'OK',
+    ...outros,
+  }
+}
+
+export function meta(outros: Partial<Meta> = {}): Meta {
+  return {
+    id: 1,
+    nome: 'Viagem',
+    valorAlvoCentavos: 500_000,
+    valorGuardadoCentavos: 125_000,
+    prazo: '2027-06-30',
+    percentual: 25,
+    situacao: 'EM_ANDAMENTO',
+    ...outros,
+  }
+}
+
+export function resumo(outros: Partial<ResumoMensal> = {}): ResumoMensal {
+  return {
+    mes: '2026-12',
+    receitasCentavos: 420_000,
+    despesasCentavos: 112_000,
+    saldoCentavos: 308_000,
+    mediaDespesasCentavos: 100_000,
+    mesesNaMedia: 3,
+    variacaoPercentual: 12,
+    ...outros,
+  }
+}
+
 /** Resposta que só chega quando o teste mandar. */
 export function respostaPresa() {
   let liberar: (resposta: Resposta) => void = () => {}
@@ -65,6 +104,12 @@ export function simularApi(iniciais: Rotas = {}) {
     'GET /api/categorias': () => [200, [LAZER, MERCADO]],
     'GET /api/regras': () => [200, []],
     'GET /api/transacoes': () => [200, pagina([PADARIA])],
+    'GET /api/orcamentos': () => [200, []],
+    'GET /api/metas': () => [200, []],
+    'GET /api/relatorios/resumo': () => [200, resumo()],
+    'GET /api/relatorios/gastos-por-categoria': () => [200, { mes: '2026-12', totalCentavos: 0, categorias: [] }],
+    'GET /api/relatorios/evolucao': () => [200, { meses: [] }],
+    'GET /api/relatorios/maiores-estabelecimentos': () => [200, { mes: '2026-12', estabelecimentos: [] }],
     ...iniciais,
   }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (entrada, opcoes) => {

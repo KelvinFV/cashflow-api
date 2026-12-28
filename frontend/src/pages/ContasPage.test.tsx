@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { beforeEach, expect, it } from 'vitest'
 import { iniciarSessao } from '../api/sessao'
 import type { Conta, ContaRequest } from '../api/tipos'
@@ -60,7 +60,7 @@ it('não cria uma conta sem nome', async () => {
 })
 
 it('edita a conta e atualiza o nome nas transações já carregadas', async () => {
-  window.location.hash = '#/'
+  window.location.hash = '#/transacoes'
   const api = simular()
   render(<App />)
   await screen.findByText('Padaria')

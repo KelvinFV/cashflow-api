@@ -27,7 +27,7 @@ export function PassoResultado({ numeros, diferenca, onRecomecar }: Props) {
         <button type="button" className="botao" onClick={onRecomecar}>
           Importar outro arquivo
         </button>
-        <Link className="botao botao-primario" to="/">
+        <Link className="botao botao-primario" to="/transacoes">
           Ver transações
         </Link>
       </div>

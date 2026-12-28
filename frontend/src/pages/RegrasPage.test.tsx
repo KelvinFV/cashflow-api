@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '../test/usuario'
 import { beforeEach, expect, it } from 'vitest'
+import { queryClient } from '../api/queryClient'
 import { iniciarSessao } from '../api/sessao'
 import type { Regra, RegraRequest } from '../api/tipos'
 import { App } from '../App'
 import { ANA, LAZER, MERCADO, PADARIA, pagina, respostaPresa, simularApi } from '../test/api'
+import { respirar } from '../test/importacao'
 
 const REGRA: Regra = { id: 3, texto: 'padaria', prioridade: 100, categoria: MERCADO }
 let regras: Regra[]
@@ -61,6 +63,27 @@ it('cria uma regra e a mostra na lista', async () => {
     { texto: 'cinema', categoriaId: 2, prioridade: 0 },
   ])
   expect(api.enviados('POST /api/regras/reaplicar')).toHaveLength(0)
+})
+
+it('mantém a lista já carregada, com um aviso só, quando tudo falha ao atualizar', async () => {
+  const api = simular()
+  render(<App />)
+  await screen.findByText('“padaria”')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Nova regra' })).toBeEnabled())
+  const { ...noAr } = api.rotas
+  for (const rota of Object.keys(noAr)) api.rotas[rota] = () => [403, { detail: 'Recusado.' }]
+  await act(() => queryClient.invalidateQueries())
+  await screen.findAllByRole('alert')
+  await act(respirar)
+
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(screen.getByRole('alert')).toHaveTextContent('Recusado.')
+  expect(screen.getByText('“padaria”')).toBeInTheDocument()
+
+  Object.assign(api.rotas, noAr)
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  expect(screen.getByText('“padaria”')).toBeInTheDocument()
 })
 
 it('exige o texto e a categoria', async () => {
@@ -124,7 +147,7 @@ it('mostra o resultado da reaplicação e atualiza as transações já carregada
     categoria = LAZER
     return [200, { analisadas: 1234, alteradas: 1 }]
   }
-  window.location.hash = '#/'
+  window.location.hash = '#/transacoes'
   render(<App />)
   await screen.findByRole('cell', { name: 'Mercado' })
   await userEvent.click(screen.getByRole('link', { name: 'Regras' }))

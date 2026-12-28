@@ -27,6 +27,20 @@
   --capa-realce: #2a365a;
   --capa-destaque: #9db1ff;
 
+  /* Gráficos: cada cor tem contraste de 3:1 com a superfície e se distingue das outras nos três tipos de
+     daltonismo. Verde e vermelho não servem para isso, por isso a receita é azul, como na marca. */
+  --grafico-receita: #2447c9;
+  --grafico-despesa: #c4475a;
+  --grafico-1: #2447c9;
+  --grafico-2: #d92656;
+  --grafico-3: #4094dd;
+  --grafico-4: #57661a;
+  --grafico-5: #a51d8a;
+  --grafico-6: #bf8a22;
+  --grafico-7: #7a293f;
+  --grafico-outras: #7b869d;
+  --atencao: #a87400;
+
   --raio: 8px;
   --fonte: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
@@ -51,6 +65,17 @@
     --fundo-sucesso: #15322a;
     --fundo-aviso: #372d12;
     --tinta-aviso: #f3d58a;
+    --grafico-receita: #9db1ff;
+    --grafico-despesa: #e0697a;
+    --grafico-1: #9db1ff;
+    --grafico-2: #ce8d8d;
+    --grafico-3: #e7d074;
+    --grafico-4: #c24747;
+    --grafico-5: #52e0d7;
+    --grafico-6: #b152e0;
+    --grafico-7: #38c322;
+    --grafico-outras: #717d98;
+    --atencao: #e0ab3a;
     --capa: #0b0f1a;
     --capa-realce: #232c42;
   }
@@ -129,6 +154,7 @@ select {
 /* Recebem foco só por código, para o leitor de tela; não são controles. */
 h1:focus,
 h2:focus,
+section:focus,
 main:focus {
   outline: none;
 }

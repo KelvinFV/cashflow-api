@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { expect, it } from 'vitest'
 import { App } from '../App'
 import { ANA, simularApi } from '../test/api'
@@ -16,7 +16,7 @@ it('cadastra sem enviar Authorization e já entra', async () => {
   const api = simularApi({ 'POST /api/auth/cadastro': () => [201, ANA] })
   await cadastrar()
 
-  expect(await screen.findByText('Padaria')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument()
   const [pedido, ...outros] = api.enviados('POST /api/auth/cadastro')
   expect(outros).toHaveLength(0)
   expect(pedido?.autorizacao).toBeNull()

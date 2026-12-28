@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
 import { servidor } from '../api/servidor'
 import { sair } from '../api/sessao'
@@ -17,6 +17,9 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   const anterior = focoAnterior.get(this)
   if (anterior instanceof HTMLElement) anterior.focus()
 }
+
+// O padrão de 1 s para o findBy e o waitFor é pouco com a máquina ocupada. Só um teste que falha espera tudo isso.
+configure({ asyncUtilTimeout: 4000 })
 
 beforeEach(() => {
   window.location.hash = ''

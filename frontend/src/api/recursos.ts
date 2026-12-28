@@ -7,12 +7,21 @@ import type {
   CategoriaRequest,
   Conta,
   ContaRequest,
+  CopiaDeOrcamentos,
+  EdicaoOrcamentoRequest,
   EdicaoTransacaoRequest,
+  Evolucao,
   FiltroTransacoes,
+  GastosPorCategoria,
   ImportacaoRequest,
   LeituraFixada,
   LoginRequest,
+  MaioresEstabelecimentos,
+  Meta,
+  MetaRequest,
   NovaTransacaoRequest,
+  NovoOrcamentoRequest,
+  Orcamento,
   Pagina,
   Perfil,
   PerfilRequest,
@@ -22,6 +31,7 @@ import type {
   Regra,
   RegraRequest,
   ResultadoDaImportacao,
+  ResumoMensal,
   Transacao,
 } from './tipos'
 
@@ -62,6 +72,11 @@ export const transacoes = {
       parametros: { ...filtro, pagina, tamanho: TAMANHO_DA_PAGINA },
       signal,
     }),
+  /** Se o usuário tem alguma transação, de qualquer data. */
+  existem: async (signal?: AbortSignal) => {
+    const parametros = { pagina: 0, tamanho: 1 }
+    return (await requisitar<Pagina<Transacao>>('GET', '/api/transacoes', { parametros, signal })).totalItens > 0
+  },
   buscar: (id: number) => requisitar<Transacao>('GET', `/api/transacoes/${id}`),
   criar: (corpo: NovaTransacaoRequest) => requisitar<Transacao>('POST', '/api/transacoes', { corpo }),
   alterar: (id: number, corpo: EdicaoTransacaoRequest) =>
@@ -108,4 +123,44 @@ export const perfis = {
   criar: (corpo: PerfilRequest) => requisitar<Perfil>('POST', '/api/importacoes/perfis', { corpo }),
   alterar: (id: number, corpo: PerfilRequest) => requisitar<Perfil>('PUT', `/api/importacoes/perfis/${id}`, { corpo }),
   excluir: (id: number) => requisitar<void>('DELETE', `/api/importacoes/perfis/${id}`),
+}
+
+export const orcamentos = {
+  listar: (mes: string, signal?: AbortSignal) =>
+    requisitar<Orcamento[]>('GET', '/api/orcamentos', { parametros: { mes }, signal }),
+  criar: (corpo: NovoOrcamentoRequest) => requisitar<Orcamento>('POST', '/api/orcamentos', { corpo }),
+  alterar: (id: number, corpo: EdicaoOrcamentoRequest) =>
+    requisitar<Orcamento>('PUT', `/api/orcamentos/${id}`, { corpo }),
+  excluir: (id: number) => requisitar<void>('DELETE', `/api/orcamentos/${id}`),
+  /** Traz do mês anterior a `mes` só o que ainda falta nele. */
+  copiar: (mes: string) => requisitar<CopiaDeOrcamentos>('POST', '/api/orcamentos/copiar', { corpo: { mes } }),
+}
+
+export const metas = {
+  listar: (signal?: AbortSignal) => requisitar<Meta[]>('GET', '/api/metas', { signal }),
+  buscar: (id: number) => requisitar<Meta>('GET', `/api/metas/${id}`),
+  criar: (corpo: MetaRequest) => requisitar<Meta>('POST', '/api/metas', { corpo }),
+  alterar: (id: number, corpo: MetaRequest) => requisitar<Meta>('PUT', `/api/metas/${id}`, { corpo }),
+  /** O PUT substitui a meta inteira: o que não mudou aqui vem do gravado agora, que outra aba pode ter mudado. */
+  async mudar(id: number, mudancas: Partial<MetaRequest>) {
+    const { nome, valorAlvoCentavos, valorGuardadoCentavos, prazo } = await metas.buscar(id)
+    return metas.alterar(id, { nome, valorAlvoCentavos, valorGuardadoCentavos, prazo, ...mudancas })
+  },
+  excluir: (id: number) => requisitar<void>('DELETE', `/api/metas/${id}`),
+}
+
+const QUANTOS_ESTABELECIMENTOS = 5
+
+export const relatorios = {
+  resumo: (mes: string, signal?: AbortSignal) =>
+    requisitar<ResumoMensal>('GET', '/api/relatorios/resumo', { parametros: { mes }, signal }),
+  gastosPorCategoria: (mes: string, signal?: AbortSignal) =>
+    requisitar<GastosPorCategoria>('GET', '/api/relatorios/gastos-por-categoria', { parametros: { mes }, signal }),
+  evolucao: (mes: string, signal?: AbortSignal) =>
+    requisitar<Evolucao>('GET', '/api/relatorios/evolucao', { parametros: { mes }, signal }),
+  maioresEstabelecimentos: (mes: string, signal?: AbortSignal) =>
+    requisitar<MaioresEstabelecimentos>('GET', '/api/relatorios/maiores-estabelecimentos', {
+      parametros: { mes, limite: QUANTOS_ESTABELECIMENTOS },
+      signal,
+    }),
 }

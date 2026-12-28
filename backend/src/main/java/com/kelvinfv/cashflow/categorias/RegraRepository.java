@@ -21,10 +21,6 @@ public interface RegraRepository extends JpaRepository<Regra, Long> {
 
     long countByUsuarioId(Long usuarioId);
 
-    /** Faz esperar outra criação de regra do mesmo usuário. Não conflita com as FKs nem com a reaplicação. */
-    @Query(nativeQuery = true, value = "select id from usuarios where id = :usuarioId for no key update")
-    Optional<Long> bloquearUsuario(@Param("usuarioId") Long usuarioId);
-
     /** Devolve false na hora se outra transação já reservou. É liberada no fim da transação. */
     @Query(nativeQuery = true, value = "select pg_try_advisory_xact_lock(:usuarioId)")
     boolean reservarReaplicacao(@Param("usuarioId") Long usuarioId);

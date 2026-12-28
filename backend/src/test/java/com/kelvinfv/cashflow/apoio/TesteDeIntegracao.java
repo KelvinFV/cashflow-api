@@ -7,7 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.kelvinfv.cashflow.auth.TokenService;
 import com.kelvinfv.cashflow.auth.Usuario;
 import com.kelvinfv.cashflow.auth.UsuarioRepository;
+import com.zaxxer.hikari.HikariDataSource;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,6 +73,9 @@ public abstract class TesteDeIntegracao {
     private JsonMapper json;
 
     @Autowired
+    private HikariDataSource pool;
+
+    @Autowired
     private PlatformTransactionManager gerenciadorDeTransacoes;
 
     @BeforeEach
@@ -78,7 +85,14 @@ public abstract class TesteDeIntegracao {
         if (!BANCO_DE_TESTE.equals(banco)) {
             throw new IllegalStateException("Os testes só podem limpar " + BANCO_DE_TESTE + ", e não " + banco);
         }
-        jdbc.execute("truncate table perfis_de_importacao, transacoes, regras, categorias, contas, usuarios");
+        // O TRUNCATE das oito tabelas recria os arquivos de cada uma e leva cerca de 0,5 s, mesmo vazias. O DELETE
+        // leva poucos milissegundos. Só depois de um teste grande vale a pena, para não acumular linhas mortas.
+        if (jdbc.queryForObject("select count(*) from transacoes", Long.class) > 1_000) {
+            jdbc.execute("truncate table transacoes");
+        }
+        jdbc.execute("delete from metas; delete from orcamentos; delete from perfis_de_importacao; "
+                + "delete from transacoes; delete from regras; delete from categorias; delete from contas; "
+                + "delete from usuarios");
         relogio.reiniciar();
     }
 
@@ -178,6 +192,38 @@ public abstract class TesteDeIntegracao {
                     throw new AssertionError("a segunda operação deveria responder sem esperar pela primeira", erro);
                 }
             });
+        }
+    }
+
+    /**
+     * Encurta o lock_timeout de todas as conexões do pool, para os testes que o esgotam de propósito: o erro é o
+     * mesmo, sem esperar os 5 s de cada bloqueio. O valor original volta no fim.
+     */
+    protected <T> T comEsperaCurta(Callable<T> acao) throws Exception {
+        String original = jdbc.queryForObject("show lock_timeout", String.class);
+        definirEspera("500ms");
+        try {
+            return acao.call();
+        } finally {
+            definirEspera(original);
+        }
+    }
+
+    private void definirEspera(String limite) throws SQLException {
+        List<Connection> conexoes = new ArrayList<>();
+        try {
+            for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+                conexoes.add(pool.getConnection());
+            }
+            for (Connection conexao : conexoes) {
+                try (Statement comando = conexao.createStatement()) {
+                    comando.execute("set lock_timeout = '" + limite + "'");
+                }
+            }
+        } finally {
+            for (Connection conexao : conexoes) {
+                conexao.close();
+            }
         }
     }
 

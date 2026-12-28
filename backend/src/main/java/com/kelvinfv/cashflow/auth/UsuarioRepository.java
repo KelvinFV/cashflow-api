@@ -10,4 +10,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     /** Usa lower() dos dois lados para casar com o índice único da tabela. */
     @Query("select u from Usuario u where lower(u.email) = lower(:email)")
     Optional<Usuario> buscarPorEmail(@Param("email") String email);
+
+    /**
+     * Para os tetos por usuário: faz esperar outra criação do mesmo usuário, que contaria os mesmos registros e
+     * passaria do teto. Não conflita com as FKs. É sempre o primeiro bloqueio da transação, antes de categorias.
+     */
+    @Query(nativeQuery = true, value = "select id from usuarios where id = :usuarioId for no key update")
+    Optional<Long> bloquearUsuario(@Param("usuarioId") Long usuarioId);
 }

@@ -9,6 +9,9 @@ import { CategoriasPage } from './pages/CategoriasPage'
 import { ContasPage } from './pages/ContasPage'
 import { ImportarPage } from './pages/ImportarPage'
 import { LoginPage } from './pages/LoginPage'
+import { MetasPage } from './pages/MetasPage'
+import { OrcamentosPage } from './pages/OrcamentosPage'
+import { PainelPage } from './pages/PainelPage'
 import { RegrasPage } from './pages/RegrasPage'
 import { TransacoesPage } from './pages/TransacoesPage'
 
@@ -31,7 +34,10 @@ export function App() {
             <Route path="/cadastro" element={<CadastroPage />} />
           </Route>
           <Route element={<SoComSessao />}>
-            <Route index element={<TransacoesPage />} />
+            <Route index element={<PainelPage />} />
+            <Route path="/transacoes" element={<TransacoesPage />} />
+            <Route path="/orcamentos" element={<OrcamentosPage />} />
+            <Route path="/metas" element={<MetasPage />} />
             <Route path="/importar" element={<ImportarPage />} />
             <Route path="/contas" element={<ContasPage />} />
             <Route path="/categorias" element={<CategoriasPage />} />

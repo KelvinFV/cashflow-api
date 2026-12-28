@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.categorias;
 
+import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
 import com.kelvinfv.cashflow.comum.Violacoes;
@@ -21,11 +22,14 @@ public class RegraService {
 
     private final RegraRepository regras;
     private final CategoriaService categorias;
+    private final UsuarioRepository usuarios;
     private final Clock clock;
 
-    public RegraService(RegraRepository regras, CategoriaService categorias, Clock clock) {
+    public RegraService(RegraRepository regras, CategoriaService categorias, UsuarioRepository usuarios,
+            Clock clock) {
         this.regras = regras;
         this.categorias = categorias;
+        this.usuarios = usuarios;
         this.clock = clock;
     }
 
@@ -52,7 +56,7 @@ public class RegraService {
     public RegraResponse criar(RegraRequest pedido, Long usuarioId) {
         Categoria categoria = categorias.obter(pedido.categoriaId(), usuarioId);
         // Sem o bloqueio, criações simultâneas contariam as mesmas regras e passariam do teto.
-        regras.bloquearUsuario(usuarioId);
+        usuarios.bloquearUsuario(usuarioId);
         if (regras.countByUsuarioId(usuarioId) >= MAXIMO_POR_USUARIO) {
             throw new ConflitoException("Você já tem " + MAXIMO_POR_USUARIO
                     + " regras, o máximo permitido. Exclua uma para criar outra.");

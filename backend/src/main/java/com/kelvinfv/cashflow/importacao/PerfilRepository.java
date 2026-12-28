@@ -15,10 +15,6 @@ public interface PerfilRepository extends JpaRepository<Perfil, Long> {
 
     long countByUsuarioId(Long usuarioId);
 
-    /** Faz esperar outra criação de perfil do mesmo usuário. Não conflita com as FKs. */
-    @Query(nativeQuery = true, value = "select id from usuarios where id = :usuarioId for no key update")
-    Optional<Long> bloquearUsuario(@Param("usuarioId") Long usuarioId);
-
     /** Um único DELETE, para que duas exclusões simultâneas deem 204 e 404, sem erro de concorrência. */
     @Modifying
     @Query("delete from Perfil p where p.id = :id and p.usuarioId = :usuarioId")

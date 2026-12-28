@@ -262,14 +262,14 @@ class CorridasTest extends TesteComTransacoes {
         novaRegra(ana, "feira", lazer, 1);
         long id = novaTransacao(ana, conta, "Feira", null, false);
 
-        MockHttpServletResponse durante = responderDurante(() -> categorias.excluir(mercado, ana.getId()),
-                () -> pedir(POST, REGRAS + "/reaplicar", null));
+        MockHttpServletResponse durante = comEsperaCurta(() -> responderDurante(
+                () -> categorias.excluir(mercado, ana.getId()), () -> pedir(POST, REGRAS + "/reaplicar", null)));
         problema(durante, 409, EM_USO);
 
         // O mesmo quando o que está preso é uma transação, já dentro do UPDATE.
-        durante = responderDurante(
+        durante = comEsperaCurta(() -> responderDurante(
                 () -> jdbc.queryForList("select id from transacoes where id = ? for update", id),
-                () -> pedir(POST, REGRAS + "/reaplicar", null));
+                () -> pedir(POST, REGRAS + "/reaplicar", null)));
         problema(durante, 409, EM_USO);
         conferirCategoria(id, null, false);
     }
@@ -282,10 +282,10 @@ class CorridasTest extends TesteComTransacoes {
         Runnable prenderTransacao = () -> jdbc.queryForList("select id from transacoes where id = ? for update", id);
 
         // A exclusão já bloqueou a categoria e para ao desvincular a transação.
-        MockHttpServletResponse exclusao = responderDurante(prenderTransacao,
-                () -> pedir(DELETE, CATEGORIAS + "/" + mercado, null));
-        MockHttpServletResponse edicao = responderDurante(prenderTransacao,
-                () -> pedir(PUT, TRANSACOES + "/" + id, campos("descricao", "Outra", "categoriaId", lazer)));
+        MockHttpServletResponse exclusao = comEsperaCurta(() -> responderDurante(prenderTransacao,
+                () -> pedir(DELETE, CATEGORIAS + "/" + mercado, null)));
+        MockHttpServletResponse edicao = comEsperaCurta(() -> responderDurante(prenderTransacao,
+                () -> pedir(PUT, TRANSACOES + "/" + id, campos("descricao", "Outra", "categoriaId", lazer))));
 
         problema(exclusao, 409, EM_USO);
         problema(edicao, 409, EM_USO);
@@ -299,10 +299,14 @@ class CorridasTest extends TesteComTransacoes {
         long regra = novaRegra(ana, "feira", mercado, 1);
         long id = novaTransacao(ana, conta, "Feira", mercado, false);
         long perfil = novoPerfil(ana, "Banco");
+        long orcamento = novoOrcamento(ana, mercado, DIA.withDayOfMonth(1), 100);
+        long meta = novaMeta(ana, "Viagem", 100, 0, DIA);
         List<String> antes = fotografiaDoBanco();
         Map<String, Object> novoPerfil = perfil("Outro", layout());
         Map<String, Object> novaConta = campos("nome", "Outra", "tipo", "CORRENTE");
         Map<String, Object> novaRegra = campos("texto", "pix", "categoriaId", lazer, "prioridade", 1);
+        Map<String, Object> novaMeta = campos("nome", "Outra", "valorAlvoCentavos", 1, "valorGuardadoCentavos", 0,
+                "prazo", "2031-06-30");
         List<Callable<MockHttpServletResponse>> pedidos = List.of(
                 () -> pedir(POST, "/api/auth/cadastro",
                         campos("nome", "Caio", "email", "caio@exemplo.test", "senha", "senha-ficticia-1")),
@@ -324,14 +328,31 @@ class CorridasTest extends TesteComTransacoes {
                 () -> pedir(PUT, PERFIS + "/" + perfil, novoPerfil),
                 () -> pedir(DELETE, PERFIS + "/" + perfil, null),
                 () -> enviarArquivo(IMPORTACOES, extrato("10/03/2031;Pix;1,00"),
-                        campos("contaId", conta, "layout", layout()), tokenAna));
+                        campos("contaId", conta, "layout", layout()), tokenAna),
+                () -> pedir(POST, ORCAMENTOS, campos("mes", "2031-03", "categoriaId", lazer, "limiteCentavos", 1)),
+                () -> pedir(PUT, ORCAMENTOS + "/" + orcamento, campos("limiteCentavos", 1)),
+                () -> pedir(DELETE, ORCAMENTOS + "/" + orcamento, null),
+                () -> pedir(POST, ORCAMENTOS + "/copiar", campos("mes", "2031-04")),
+                () -> pedir(POST, METAS, novaMeta),
+                () -> pedir(PUT, METAS + "/" + meta, novaMeta),
+                () -> pedir(DELETE, METAS + "/" + meta, null));
 
+        List<MockHttpServletResponse> respostas = comEsperaCurta(() -> comAsTabelasPresas(pedidos));
+
+        assertThat(respostas).hasSameSizeAs(pedidos);
+        for (MockHttpServletResponse resposta : respostas) {
+            problema(resposta, 409, EM_USO);
+        }
+        assertThat(fotografiaDoBanco()).isEqualTo(antes);
+    }
+
+    private List<MockHttpServletResponse> comAsTabelasPresas(List<Callable<MockHttpServletResponse>> pedidos) {
         List<MockHttpServletResponse> respostas = new ArrayList<>();
         // Nove por vez: com a transação que prende as tabelas, enchem o pool de dez conexões.
         try (ExecutorService executor = Executors.newFixedThreadPool(9)) {
             new TransactionTemplate(gerenciador).executeWithoutResult(transacao -> {
                 jdbc.execute("lock table usuarios, contas, categorias, regras, transacoes, "
-                        + "perfis_de_importacao in exclusive mode");
+                        + "perfis_de_importacao, orcamentos, metas in exclusive mode");
                 List<Future<MockHttpServletResponse>> futuros = pedidos.stream().map(executor::submit).toList();
                 for (Future<MockHttpServletResponse> futuro : futuros) {
                     try {
@@ -342,12 +363,7 @@ class CorridasTest extends TesteComTransacoes {
                 }
             });
         }
-
-        assertThat(respostas).hasSameSizeAs(pedidos);
-        for (MockHttpServletResponse resposta : respostas) {
-            problema(resposta, 409, EM_USO);
-        }
-        assertThat(fotografiaDoBanco()).isEqualTo(antes);
+        return respostas;
     }
 
     /** O cancelamento dá o mesmo erro do PostgreSQL (57014) que o statement_timeout, sem esperar os 10 s. */

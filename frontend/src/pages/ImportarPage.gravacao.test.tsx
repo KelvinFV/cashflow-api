@@ -1,5 +1,5 @@
 import { screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { iniciarSessao } from '../api/sessao'
 import { ANA, BANCO, respostaPresa, type Resposta } from '../test/api'
@@ -246,7 +246,7 @@ it.each<{ caso: string; falha: () => Resposta | Promise<Resposta> }>([
   { caso: 'gravar', falha: () => [201, { gravadas: 2, duplicadas: 1, erros: 1, ignoradas: 0 }] },
   { caso: 'ficar sem resposta', falha: semRede },
 ])('deveBuscarAsTransacoesDeNovoDepoisDe $caso', async ({ falha }) => {
-  window.location.hash = '#/'
+  window.location.hash = '#/transacoes'
   const api = abrir({ [GRAVAR]: falha })
   await screen.findByText('Padaria')
   await userEvent.click(screen.getByRole('link', { name: 'Importar' }))

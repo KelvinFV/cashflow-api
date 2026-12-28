@@ -74,8 +74,8 @@ export function CategoriasPage() {
           onConcluido={() => concluir('Categoria apagada.')}
         >
           <p>
-            Apagar <strong>{aberto.categoria.nome}</strong>? As transações dela ficam sem categoria e as regras dela
-            são apagadas.
+            Apagar <strong>{aberto.categoria.nome}</strong>? As transações dela ficam sem categoria, e as regras e os
+            orçamentos dela são apagados.
           </p>
         </DialogoDeExclusao>
       )}

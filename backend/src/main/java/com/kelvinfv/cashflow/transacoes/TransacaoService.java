@@ -5,6 +5,7 @@ import com.kelvinfv.cashflow.categorias.CategoriaService;
 import com.kelvinfv.cashflow.categorias.RegraService;
 import com.kelvinfv.cashflow.comum.CampoInvalidoException;
 import com.kelvinfv.cashflow.comum.ConflitoException;
+import com.kelvinfv.cashflow.comum.FaixaDeDatas;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
 import com.kelvinfv.cashflow.comum.Textos;
 import com.kelvinfv.cashflow.comum.Violacoes;
@@ -27,12 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class TransacaoService {
-
-    /** Datas fora desta faixa são erro de digitação, e as muito distantes nem cabem no DATE do PostgreSQL. */
-    private static final LocalDate DATA_MINIMA = LocalDate.of(1900, 1, 1);
-    private static final LocalDate DATA_MAXIMA = LocalDate.of(2999, 12, 31);
-
-    public static final String DATA_FORA_DA_FAIXA = "A data precisa ficar entre 1900 e 2999.";
 
     static final int MAXIMO_POR_USUARIO = 50_000;
 
@@ -130,14 +125,9 @@ public class TransacaoService {
     }
 
     private static void validarData(String campo, LocalDate data) {
-        if (data != null && !dataPermitida(data)) {
-            throw new CampoInvalidoException(campo, DATA_FORA_DA_FAIXA);
+        if (data != null && !FaixaDeDatas.dataPermitida(data)) {
+            throw new CampoInvalidoException(campo, FaixaDeDatas.DATA_FORA_DA_FAIXA);
         }
-    }
-
-    /** A importação usa a mesma faixa. */
-    public static boolean dataPermitida(LocalDate data) {
-        return !data.isBefore(DATA_MINIMA) && !data.isAfter(DATA_MAXIMA);
     }
 
     private static Specification<Transacao> filtrar(TransacaoFiltro filtro, Long usuarioId) {

@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { iniciarSessao } from '../api/sessao'
 import { ANA, type Resposta } from '../test/api'

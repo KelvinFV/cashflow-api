@@ -18,6 +18,16 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
             value = "select id from categorias where id = :id and usuario_id = :usuarioId for update")
     Optional<Long> bloquearParaExcluir(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
 
+    long countByUsuarioId(Long usuarioId);
+
+    /**
+     * Faz esperar a exclusão de categorias. É o mesmo bloqueio que a FK faz ao gravar, então não atrapalha a
+     * importação nem a reaplicação de regras, e na mesma ordem delas (id).
+     */
+    @Query(nativeQuery = true,
+            value = "select id from categorias where usuario_id = :usuarioId order by id for key share")
+    List<Long> protegerCategorias(@Param("usuarioId") Long usuarioId);
+
     @Modifying
     @Query(nativeQuery = true, value = """
             update transacoes set categoria_id = null, categoria_manual = false

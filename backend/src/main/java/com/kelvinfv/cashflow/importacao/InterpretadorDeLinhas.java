@@ -1,8 +1,8 @@
 package com.kelvinfv.cashflow.importacao;
 
+import com.kelvinfv.cashflow.comum.FaixaDeDatas;
 import com.kelvinfv.cashflow.comum.Textos;
 import com.kelvinfv.cashflow.transacoes.Transacao;
-import com.kelvinfv.cashflow.transacoes.TransacaoService;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
@@ -83,8 +83,8 @@ final class InterpretadorDeLinhas {
     private LocalDate lerData(RegistroCsv registro) {
         LocalDate data = LeitorDeData.ler(Textos.aparar(registro.campo(layout.colunaData())))
                 .orElseThrow(() -> new LinhaInvalidaException("A data é inválida. Use dd/mm/aaaa ou aaaa-mm-dd."));
-        if (!TransacaoService.dataPermitida(data)) {
-            throw new LinhaInvalidaException(TransacaoService.DATA_FORA_DA_FAIXA);
+        if (!FaixaDeDatas.dataPermitida(data)) {
+            throw new LinhaInvalidaException(FaixaDeDatas.DATA_FORA_DA_FAIXA);
         }
         return data;
     }

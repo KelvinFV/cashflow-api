@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { ErroApi, podeSerPassageiro } from '../api/erros'
-import type { Recurso } from './consultas'
+import { comCalculados, type Recurso } from './consultas'
 
 /** Com o servidor lento, o diálogo fecha mesmo assim e a lista se atualiza depois. */
 const ESPERA_DA_LISTA_MS = 3000
 
 interface Opcoes<Pedido, Resultado> {
   enviar: (pedido: Pedido) => Promise<Resultado>
-  /** Consultas que mudam com a ação. */
+  /** Consultas que mudam com a ação. Orçamentos e relatórios entram sozinhos quando dependem delas. */
   invalida?: readonly Recurso[]
   /** Consultas que alimentam o formulário. Um 404 ou 409 indica que elas mudaram em outra aba. */
   confereNaFalha?: readonly Recurso[]
@@ -23,7 +23,7 @@ export function useAcao<Pedido = void, Resultado = void>(opcoes: Opcoes<Pedido, 
   const ocupado = useRef(false)
 
   const atualizar = (recursos: readonly Recurso[] = []) =>
-    Promise.all(recursos.map((recurso) => cliente.invalidateQueries({ queryKey: [recurso] })))
+    Promise.all(comCalculados(recursos).map((recurso) => cliente.invalidateQueries({ queryKey: [recurso] })))
 
   const mutacao = useMutation({
     mutationFn: opcoes.enviar,

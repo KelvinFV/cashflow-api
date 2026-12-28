@@ -19,6 +19,13 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
       restoreMocks: true,
+      // Cada arquivo continua com janela e módulos próprios, mas o jsdom é carregado uma vez por processo, e não uma
+      // por arquivo: a suíte leva metade do tempo.
+      pool: 'vmForks',
+      // Os mais longos atravessam três telas e levam até 4 s; a folga é para a máquina ocupada (backend, build).
+      testTimeout: 15_000,
+      // O Recharts tem centenas de arquivos. Junto em um só, abrir o Painel nos testes não estoura o tempo.
+      deps: { optimizer: { client: { enabled: true, include: ['recharts'] } } },
     },
   }
 })

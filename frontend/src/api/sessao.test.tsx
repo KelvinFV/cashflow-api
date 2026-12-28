@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import userEvent from '../test/usuario'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { App } from '../App'
 import { ANA, BIA, PADARIA, pagina, respostaPresa, simularApi } from '../test/api'
 import { auth } from './recursos'
@@ -8,10 +8,16 @@ import { estadoDaSessao, iniciarSessao } from './sessao'
 
 const CINEMA = { ...PADARIA, id: 20, descricao: 'Cinema da Bia' }
 
+beforeEach(() => {
+  window.location.hash = '#/transacoes'
+})
+
+/** Quem entra cai no Painel; estes testes olham as transações. */
 async function entrarComoBia() {
   await userEvent.type(await screen.findByLabelText('E-mail'), 'bia@exemplo.com')
   await userEvent.type(screen.getByLabelText('Senha'), 'senha-ficticia{Enter}')
   expect(await screen.findByText('Bia')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Transações' }))
 }
 
 it('não mostra dados do usuário anterior depois de sair e entrar com outro', async () => {

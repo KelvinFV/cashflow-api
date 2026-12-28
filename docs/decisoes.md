@@ -1,19 +1,19 @@
 # Decisões técnicas
 
-Só entram aqui decisões que já valem no código. As que ainda não foram implementadas estão em [Planejadas](#planejadas).
+Só entram aqui decisões que já valem no código.
 
 ## Isolamento por usuário, com 404
 
-As consultas de contas, categorias, regras, transações e perfis de importação filtram pelo usuário do token. Um registro de outro usuário responde 404, igual a um que não existe.
+As consultas de contas, categorias, regras, transações, perfis de importação, orçamentos, metas e relatórios filtram pelo usuário do token. Um registro de outro usuário responde 404, igual a um que não existe.
 
 - **Motivo:** um 403 confirmaria que aquele id existe.
 - **Custo:** toda consulta nova precisa receber o id do usuário. Esquecer o filtro é uma falha de segurança, por isso há testes para isso.
 
 ## Mesmo usuário garantido também no banco
 
-Transações e regras guardam o `usuario_id`, e as chaves estrangeiras são compostas: (`conta_id`, `usuario_id`) e (`categoria_id`, `usuario_id`).
+Transações, regras e orçamentos guardam o `usuario_id`, e as chaves estrangeiras são compostas: (`conta_id`, `usuario_id`) e (`categoria_id`, `usuario_id`).
 
-- **Motivo:** mesmo com um erro no código, o banco recusa ligar uma transação à conta ou à categoria de outro usuário.
+- **Motivo:** mesmo com um erro no código, o banco recusa ligar uma transação ou um orçamento a dados de outro usuário.
 - **Custo:** `contas` e `categorias` precisam de uma restrição única a mais, em (`id`, `usuario_id`), e o `usuario_id` se repete nas tabelas.
 
 ## PostgreSQL local em vez de Testcontainers
@@ -53,7 +53,7 @@ Os métodos de cadastro e login não abrem transação. No cadastro, o BCrypt é
 
 ## Conflitos decididos pela restrição única do banco
 
-E-mail, nome de conta e nome de categoria repetidos respondem 409. Quem decide é a restrição única do banco, identificada pelo nome que o driver do PostgreSQL informa. O cadastro também consulta o e-mail antes, para evitar o cálculo do BCrypt, mas essa consulta não é a garantia.
+E-mail, nome de conta, nome de categoria e orçamento da mesma categoria no mesmo mês, quando repetidos, respondem 409. Quem decide é a restrição única do banco, identificada pelo nome que o driver do PostgreSQL informa. O cadastro também consulta o e-mail antes, para evitar o cálculo do BCrypt, mas essa consulta não é a garantia.
 
 - **Motivo:** duas requisições simultâneas passariam por uma checagem feita só no código. O nome vem de um campo próprio do erro porque o texto da mensagem muda com o idioma do servidor.
 - **Custo:** o código depende do driver do PostgreSQL e dos nomes das restrições nas migrations.
@@ -164,6 +164,55 @@ O servidor planejado tem 512 MB de memória. Por isso:
 - **Motivo:** um CSV ocupa bem mais memória depois de separado em campos, e poucos envios simultâneos poderiam derrubar a API. O teto de transações protege o espaço do banco.
 - **Custo:** um extrato maior precisa ser dividido. O teto de transações não é exato: um lançamento manual durante uma importação pode passar dele em algumas unidades.
 
+## Relatórios somados em SQL, média em Java
+
+O banco soma os valores e agrupa por mês, categoria ou descrição. O Java recebe os totais prontos e calcula só a média e a variação, com `BigDecimal`. A média é arredondada ao centavo.
+
+- **Motivo:** não é preciso carregar milhares de transações em Java para somar. A média é uma divisão, e o `BigDecimal` deixa o arredondamento explícito e fácil de testar.
+- **Custo:** o SQL é específico do PostgreSQL e precisa de testes com o banco de verdade.
+
+## REPEATABLE READ nos relatórios
+
+Todas as consultas de um mesmo relatório veem os dados do mesmo instante.
+
+- **Motivo:** o resumo conta os meses da média em uma consulta e soma os valores em outra. Se uma importação terminasse entre as duas, a média sairia errada.
+- **Custo:** vale para cada relatório, não para o painel inteiro. Os blocos do painel são requisições separadas e podem ver momentos diferentes.
+
+## Mês como intervalo semiaberto, com o índice que já existia
+
+As consultas por mês usam `data >= primeiro dia` e `data < primeiro dia do mês seguinte`. Nenhuma função é aplicada à coluna `data` no filtro.
+
+- **Motivo:** não é preciso saber o último dia do mês, e o índice de transações por usuário e data atende a busca. Medido com 200 mil transações, os relatórios responderam em 28 a 44 ms. Um índice de cobertura também foi medido e não compensou, então nenhum foi criado.
+- **Custo:** cada relatório soma as transações do período a cada pedido, sem totais guardados. Os tempos servem de referência, não de garantia para o servidor.
+
+## Média só a partir da primeira transação
+
+A comparação usa os três meses anteriores, mas só os que vêm a partir do mês da primeira transação do usuário. Depois dela, um mês sem gasto conta como zero. Sem nenhum mês anterior, não há média.
+
+- **Motivo:** quem começou a usar o app há um mês teria a média dividida por três, e qualquer gasto pareceria alto.
+- **Custo:** se a primeira transação for no fim do mês, esse mês incompleto entra na média e a puxa para baixo.
+
+## Tempo máximo de 5 segundos nos relatórios
+
+Cada consulta de relatório é cancelada se passar de 5 segundos, e a resposta é 503.
+
+- **Motivo:** o painel faz vários pedidos ao mesmo tempo. Consultas lentas poderiam ocupar todas as conexões do banco.
+- **Custo:** o limite vale para cada consulta, não para a requisição inteira. A lista de orçamentos, que também soma transações, não tem esse limite.
+
+## Cópia de orçamentos: tudo ou nada
+
+Copiar os orçamentos do mês anterior grava só as categorias que ainda não têm orçamento no mês. Se a cópia passar do limite de 5.000, nada é gravado e a resposta é 409.
+
+- **Motivo:** repetir a cópia não duplica nem altera o que já existe. Parar no meio deixaria o mês incompleto, sem dizer o que faltou.
+- **Custo:** perto do limite, é preciso excluir orçamentos antigos antes de copiar.
+
+## Limites por usuário, com a linha do usuário como bloqueio
+
+Cada usuário pode ter até 100 categorias, 200 regras, 50 perfis de importação, 5.000 orçamentos e 50 metas. Antes de contar e gravar, a API bloqueia a linha do usuário no banco. Outra criação do mesmo usuário espera a primeira terminar.
+
+- **Motivo:** sem limites, um único usuário poderia encher o banco. Sem o bloqueio, duas criações simultâneas contariam os mesmos registros e passariam do limite. A linha do usuário sempre existe, mesmo quando ele ainda não tem nenhum registro.
+- **Custo:** as criações de um mesmo usuário acontecem uma de cada vez. O bloqueio do usuário precisa vir sempre antes do das categorias, para não haver deadlock. O limite de transações não usa esse bloqueio e, por isso, [não é exato](#limites-pensados-para-512-mb).
+
 ## "Sem categoria" é ausência de categoria
 
 Uma transação sem categoria tem `categoria_id` nulo. Não existe uma categoria com esse nome, e a API recusa criar uma.
@@ -173,7 +222,7 @@ Uma transação sem categoria tem `categoria_id` nulo. Não existe uma categoria
 
 ## Excluir categoria solta as transações; excluir conta em uso, não
 
-Excluir uma categoria deixa as transações dela sem categoria e apaga as regras dela. As transações soltas voltam a aceitar regras, mesmo as que tinham sido categorizadas à mão. Já uma conta com transações não pode ser excluída: a resposta é 409.
+Excluir uma categoria deixa as transações dela sem categoria e apaga as regras e os orçamentos dela. As transações soltas voltam a aceitar regras, mesmo as que tinham sido categorizadas à mão. Já uma conta com transações não pode ser excluída: a resposta é 409.
 
 - **Motivo:** a categoria é só uma classificação, e a transação continua válida sem ela. Sem a conta, o histórico se perderia.
 - **Custo:** excluir uma categoria não tem volta. Para excluir uma conta em uso, é preciso antes excluir as transações dela, uma a uma.
@@ -187,10 +236,10 @@ Na API, a edição substitui a descrição e a categoria. Com dados antigos, ela
 
 ## Listagens sem paginação, menos a de transações
 
-As listagens de contas, categorias, regras e perfis de importação devolvem tudo o que o usuário tem. A de transações é paginada.
+As listagens de contas, categorias, regras, perfis de importação e metas devolvem tudo o que o usuário tem. A de orçamentos devolve um mês por vez, com no máximo um por categoria. A de transações é paginada.
 
 - **Motivo:** uma pessoa costuma ter poucos itens desses, e a resposta fica mais simples. Transações se acumulam com o tempo.
-- **Custo:** não há limite de contas nem de categorias por usuário, então essas respostas crescem com elas. As regras vão até 200, e os perfis, até 50.
+- **Custo:** não há limite de contas por usuário, então essa resposta cresce com elas. As outras têm o tamanho contido pelos [limites por usuário](#limites-por-usuário-com-a-linha-do-usuário-como-bloqueio).
 
 ## Limite de 64 KB no corpo das requisições
 
@@ -217,10 +266,31 @@ As rotas das telas ficam depois do `#`, e o Vite gera os arquivos para o caminho
 
 ## CSS próprio, sem biblioteca de interface
 
-O visual fica em quatro arquivos, em `frontend/src/estilos`.
+O visual fica em cinco arquivos, em `frontend/src/estilos`. A exceção são os gráficos, que usam o Recharts.
 
 - **Motivo:** são poucas telas e componentes. Há menos dependências para atualizar e controle total do visual.
 - **Custo:** diálogos, formulários, acessibilidade e adaptação ao celular são responsabilidade do projeto.
+
+## Gráficos carregados só no painel
+
+O código dos gráficos fica em um arquivo separado, de cerca de 121 kB, que o navegador só baixa ao abrir o painel.
+
+- **Motivo:** as telas de login e cadastro e as outras páginas não precisam esperar por ele.
+- **Custo:** o arquivo pode falhar sozinho, por exemplo depois de uma versão nova do site. Nesse caso, o painel mostra os números e oferece tentar de novo ou recarregar a página.
+
+## Os números dos gráficos também em texto
+
+Os gráficos ficam escondidos do leitor de tela. A evolução mensal tem uma tabela com os mesmos números, e os gastos por categoria têm uma lista ao lado.
+
+- **Motivo:** um gráfico não diz muito a quem usa leitor de tela. A tabela e a lista servem também a quem quer os valores exatos.
+- **Custo:** cada gráfico novo precisa de um equivalente em texto.
+
+## Azul e carmim nos gráficos, em vez de verde e vermelho
+
+No gráfico de evolução, a receita é azul e a despesa é carmim.
+
+- **Motivo:** verde e vermelho se confundem nos tipos mais comuns de daltonismo. Azul e carmim continuam distintos.
+- **Custo:** o verde e o vermelho seguem nos valores escritos, em que o texto já diz o que é receita e o que é despesa. São duas paletas para manter, nos temas claro e escuro.
 
 ## Reais convertidos para centavos como texto
 
@@ -235,9 +305,3 @@ O projeto é desenvolvido com o Claude Code. Os papéis ficam em [.claude/agents
 
 - **Motivo:** cada agente recebe só as instruções do seu papel. Os revisores não têm ferramentas de edição, então apontam problemas sem alterar o código.
 - **Custo:** são mais arquivos para manter, e cada etapa tem mais passos.
-
-## Planejadas
-
-Decididas, mas ainda não implementadas:
-
-- **SQL nos relatórios:** os totais serão calculados no banco, não em Java.

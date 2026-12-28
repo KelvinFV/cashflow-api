@@ -77,9 +77,9 @@ class ImportacaoTest extends TesteComTransacoes {
     /** O bloqueio aqui só atinge o INSERT em lote, que não passa pelo Hibernate. */
     @Test
     void deveDevolver409QuandoAGravacaoEsperaDemais() throws Exception {
-        MockHttpServletResponse resposta = responderDurante(
+        MockHttpServletResponse resposta = comEsperaCurta(() -> responderDurante(
                 () -> jdbc.execute("lock table transacoes in share mode"),
-                () -> enviar(IMPORTACOES, exemplo("banco-aurora.csv"), tokenAna));
+                () -> enviar(IMPORTACOES, exemplo("banco-aurora.csv"), tokenAna)));
 
         assertThat(resposta.getStatus()).as(corpo(resposta)).isEqualTo(409);
         assertThat(contar("transacoes")).isZero();

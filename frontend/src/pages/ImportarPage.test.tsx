@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { beforeEach, expect, it } from 'vitest'
 import { iniciarSessao, sair } from '../api/sessao'
 import type { AnaliseCsv } from '../api/tipos'
@@ -217,7 +217,7 @@ it('pede uma nova prévia quando a gravação fica sem resposta', async () => {
 })
 
 it('explica quando gravou menos do que a prévia mostrou e atualiza as transações', async () => {
-  window.location.hash = '#/'
+  window.location.hash = '#/transacoes'
   const api = abrir({
     'GET /api/transacoes': () => [200, pagina([])],
     'POST /api/importacoes': () => [201, { gravadas: 0, duplicadas: 3, erros: 1, ignoradas: 0 }],

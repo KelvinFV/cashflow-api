@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.importacao;
 
+import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
 import com.kelvinfv.cashflow.comum.Violacoes;
@@ -19,10 +20,12 @@ public class PerfilService {
     static final int MAXIMO_POR_USUARIO = 50;
 
     private final PerfilRepository perfis;
+    private final UsuarioRepository usuarios;
     private final Clock clock;
 
-    public PerfilService(PerfilRepository perfis, Clock clock) {
+    public PerfilService(PerfilRepository perfis, UsuarioRepository usuarios, Clock clock) {
         this.perfis = perfis;
+        this.usuarios = usuarios;
         this.clock = clock;
     }
 
@@ -43,7 +46,7 @@ public class PerfilService {
     public PerfilResponse criar(PerfilRequest pedido, Long usuarioId) {
         pedido.conferirCoerencia();
         // Sem o bloqueio, criações simultâneas contariam os mesmos perfis e passariam do teto.
-        perfis.bloquearUsuario(usuarioId);
+        usuarios.bloquearUsuario(usuarioId);
         if (perfis.countByUsuarioId(usuarioId) >= MAXIMO_POR_USUARIO) {
             throw new ConflitoException("Você já tem " + MAXIMO_POR_USUARIO
                     + " perfis, o máximo permitido. Exclua um para criar outro.");

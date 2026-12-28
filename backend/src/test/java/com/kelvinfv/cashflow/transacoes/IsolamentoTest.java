@@ -39,7 +39,12 @@ class IsolamentoTest extends TesteComTransacoes {
             "DELETE /api/transacoes/{id}",
             "POST /api/importacoes/analise", "POST /api/importacoes/previa", "POST /api/importacoes",
             "GET /api/importacoes/perfis", "POST /api/importacoes/perfis", "GET /api/importacoes/perfis/{id}",
-            "PUT /api/importacoes/perfis/{id}", "DELETE /api/importacoes/perfis/{id}");
+            "PUT /api/importacoes/perfis/{id}", "DELETE /api/importacoes/perfis/{id}",
+            "GET /api/orcamentos", "POST /api/orcamentos", "PUT /api/orcamentos/{id}", "DELETE /api/orcamentos/{id}",
+            "POST /api/orcamentos/copiar",
+            "GET /api/metas", "POST /api/metas", "GET /api/metas/{id}", "PUT /api/metas/{id}", "DELETE /api/metas/{id}",
+            "GET /api/relatorios/resumo", "GET /api/relatorios/gastos-por-categoria", "GET /api/relatorios/evolucao",
+            "GET /api/relatorios/maiores-estabelecimentos");
 
     private static final Set<String> COM_ARQUIVO = Set.of(IMPORTACOES + "/previa", IMPORTACOES);
 
@@ -52,6 +57,8 @@ class IsolamentoTest extends TesteComTransacoes {
     private long regraDaAna;
     private long transacaoDaAna;
     private long perfilDaAna;
+    private long orcamentoDaAna;
+    private long metaDaAna;
     private long contaDaBia;
     private long categoriaDaBia;
     private long regraDaBia;
@@ -64,6 +71,8 @@ class IsolamentoTest extends TesteComTransacoes {
         regraDaAna = novaRegra(ana, "regra secreta", categoriaDaAna, 1);
         transacaoDaAna = novaTransacao(ana, contaDaAna, "Transação secreta", categoriaDaAna, false);
         perfilDaAna = novoPerfil(ana, "Perfil secreto");
+        orcamentoDaAna = novoOrcamento(ana, categoriaDaAna, DIA.withDayOfMonth(1), 5000);
+        metaDaAna = novaMeta(ana, "Meta secreta", 10_000, 0, DIA);
         contaDaBia = novaConta(bia, "Banco");
         categoriaDaBia = novaCategoria(bia, "Mercado");
         regraDaBia = novaRegra(bia, "feira", categoriaDaBia, 1);
@@ -91,6 +100,8 @@ class IsolamentoTest extends TesteComTransacoes {
         String transacao = "Transação não encontrada.";
         String conta = "Conta não encontrada.";
         String perfil = "Perfil não encontrado.";
+        String orcamento = "Orçamento não encontrado.";
+        String meta = "Meta não encontrada.";
         LongFunction<Map<String, Object>> semCorpo = id -> null;
         LongFunction<Map<String, Object>> novoNome = id -> campos("nome", "Invadida");
         LongFunction<Map<String, Object>> importacao = id -> campos("contaId", id, "layout", layout());
@@ -128,7 +139,21 @@ class IsolamentoTest extends TesteComTransacoes {
                         t -> t.perfilDaAna),
                 new Tentativa("prever na conta", POST, conta, id -> IMPORTACOES + "/previa", importacao,
                         t -> t.contaDaAna),
-                new Tentativa("importar na conta", POST, conta, id -> IMPORTACOES, importacao, t -> t.contaDaAna));
+                new Tentativa("importar na conta", POST, conta, id -> IMPORTACOES, importacao, t -> t.contaDaAna),
+                new Tentativa("criar orçamento com categoria", POST, categoria, id -> ORCAMENTOS,
+                        id -> campos("mes", "2031-04", "categoriaId", id, "limiteCentavos", 1), t -> t.categoriaDaAna),
+                // No mês em que a Ana já tem orçamento, um 409 revelaria que ele existe.
+                new Tentativa("repetir orçamento com categoria", POST, categoria, id -> ORCAMENTOS,
+                        id -> campos("mes", "2031-03", "categoriaId", id, "limiteCentavos", 1), t -> t.categoriaDaAna),
+                new Tentativa("alterar orçamento", PUT, orcamento, id -> ORCAMENTOS + "/" + id,
+                        id -> campos("limiteCentavos", 1), t -> t.orcamentoDaAna),
+                new Tentativa("apagar orçamento", DELETE, orcamento, id -> ORCAMENTOS + "/" + id, semCorpo,
+                        t -> t.orcamentoDaAna),
+                new Tentativa("ler meta", GET, meta, id -> METAS + "/" + id, semCorpo, t -> t.metaDaAna),
+                new Tentativa("alterar meta", PUT, meta, id -> METAS + "/" + id,
+                        id -> campos("nome", "Invadida", "valorAlvoCentavos", 1, "valorGuardadoCentavos", 0,
+                                "prazo", "2031-03-10"), t -> t.metaDaAna),
+                new Tentativa("apagar meta", DELETE, meta, id -> METAS + "/" + id, semCorpo, t -> t.metaDaAna));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -166,6 +191,20 @@ class IsolamentoTest extends TesteComTransacoes {
                 .andExpect(jsonPath("$.totalItens").value(0));
         mvc.perform(requisicao(GET, PERFIS, tokenBia)).andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    /** No mesmo mês, a Ana tem orçamento, meta e gasto, e a Bia só o gasto de R$ 10,00 da "Feira". */
+    @Test
+    void naoDeveSomarNemCopiarDadosDeOutroUsuario() throws Exception {
+        String mes = "?mes=2031-03";
+        assertThat(corpo(pedir(GET, ORCAMENTOS + mes, null))).isEqualTo("[]");
+        assertThat(corpo(pedir(GET, METAS, null))).isEqualTo("[]");
+        assertThat(corpo(pedir(POST, ORCAMENTOS + "/copiar", campos("mes", "2031-04")))).isEqualTo("{\"copiados\":0}");
+        assertThat(corpo(pedir(GET, RELATORIOS + "/resumo" + mes, null))).contains("\"despesasCentavos\":1000,");
+        for (String relatorio : List.of("/gastos-por-categoria", "/evolucao", "/maiores-estabelecimentos")) {
+            assertThat(corpo(pedir(GET, RELATORIOS + relatorio + mes, null))).as(relatorio)
+                    .contains("1000").doesNotContain("2000").doesNotContainIgnoringCase("secreta");
+        }
     }
 
     /** O perfil da Ana tem o cabeçalho do arquivo, e as regras e transações dela casam com ele. */
@@ -226,7 +265,8 @@ class IsolamentoTest extends TesteComTransacoes {
         mapeamentos.getHandlerMethods().forEach((mapeamento, metodo) -> {
             String pacote = metodo.getBeanType().getPackageName();
             if (pacote.endsWith(".categorias") || pacote.endsWith(".transacoes")
-                    || pacote.endsWith(".importacao")) {
+                    || pacote.endsWith(".importacao") || pacote.endsWith(".orcamentos")
+                    || pacote.endsWith(".metas") || pacote.endsWith(".relatorios")) {
                 mapeamento.getMethodsCondition().getMethods().forEach(verbo -> mapeamento.getPatternValues()
                         .forEach(caminho -> existentes.add(verbo + " " + caminho)));
             }

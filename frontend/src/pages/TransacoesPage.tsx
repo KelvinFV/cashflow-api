@@ -14,6 +14,7 @@ import { Paginacao } from '../components/Paginacao'
 import { TabelaDeTransacoes } from '../components/TabelaDeTransacoes'
 import { useCategorias, useContas, useTransacoes } from '../hooks/consultas'
 import { useDialogo } from '../hooks/useDialogo'
+import { useFalha } from '../hooks/useFalha'
 import { useFiltroDeTransacoes } from '../hooks/useFiltroDeTransacoes'
 import { formatarData } from '../utils/datas'
 import { formatarCentavos } from '../utils/dinheiro'
@@ -36,9 +37,12 @@ export function TransacoesPage() {
   if (dados && pagina > 0 && pagina >= dados.totalPaginas) setPagina(Math.max(0, dados.totalPaginas - 1))
 
   const semContas = contas.data?.length === 0
-  const comFalha = [contas, categorias].filter(({ isError }) => isError)
+  const falhaDaLista = useFalha(consulta)
+  const falhaDasContas = useFalha(contas)
+  const falhaDasCategorias = useFalha(categorias)
+  const comFalha = [falhaDasContas, falhaDasCategorias].filter((falha) => falha !== null)
   // Sem o servidor, tudo falha junto: um aviso só, que tenta tudo de novo.
-  const tudoFalhou = comFalha.length > 0 && consulta.isError
+  const tudoFalhou = comFalha.length > 0 && falhaDaLista !== null
   const listasProntas = contas.data !== undefined && categorias.data !== undefined
 
   function mudarPagina(nova: number) {
@@ -109,7 +113,7 @@ export function TransacoesPage() {
         </button>
       </CabecalhoDaPagina>
       <MensagemDeSucesso>{mensagem}</MensagemDeSucesso>
-      {comFalha.length > 0 && <Falha consultas={tudoFalhou ? [...comFalha, consulta] : comFalha} />}
+      {comFalha.length > 0 && <Falha consultas={tudoFalhou ? [...comFalha, falhaDaLista] : comFalha} />}
 
       {semContas ? (
         <Vazio titulo="Comece criando uma conta">
@@ -130,11 +134,12 @@ export function TransacoesPage() {
             onLimpar={limpar}
           />
           <div ref={resultadoRef} className="resultado">
-            {tudoFalhou ? null : contas.isPending ? (
+            {contas.isPending && !falhaDasContas ? (
               <Carregando />
             ) : valido ? (
               <EstadoDaConsulta
                 consulta={consulta}
+                avisoNaPagina={tudoFalhou}
                 acaoNaFalha={
                   quantidade > 0 && (
                     <button type="button" className="botao" onClick={limpar}>

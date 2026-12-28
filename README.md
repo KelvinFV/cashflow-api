@@ -1,6 +1,6 @@
 # CashFlow
 
-App de finanças pessoais, em construção. Já dá para lançar receitas e despesas, importar o extrato do banco em CSV e deixar que regras escolham a categoria pela descrição. A API é em Spring Boot e o frontend, em React.
+App de finanças pessoais que importa o extrato do banco em CSV, separa os gastos por categoria e mostra em um painel para onde foi o dinheiro. Também tem orçamentos por mês e metas. A API é em Spring Boot e o frontend, em React.
 
 <!-- TODO: link da demo -->
 <!-- TODO: aviso de que o servidor grátis leva até 1 minuto para acordar (quando houver deploy) -->
@@ -9,6 +9,10 @@ App de finanças pessoais, em construção. Já dá para lançar receitas e desp
 ## Funcionalidades
 
 - Criar um cadastro e entrar com e-mail e senha. Cada pessoa só vê os próprios dados.
+- Ver no painel as receitas, as despesas e o saldo de um mês, os gastos por categoria, os cinco lugares com maior gasto e a evolução em 12 meses.
+- Comparar as despesas do mês com a média de até três meses anteriores.
+- Definir um orçamento por categoria e mês, com aviso a partir de 80% do limite, e copiar os do mês anterior.
+- Criar metas com valor e prazo, e acompanhar quanto falta.
 - Organizar o dinheiro em contas: corrente, cartão ou carteira.
 - Lançar despesas e receitas em reais, corrigir a descrição e a categoria, e apagar o que foi lançado errado.
 - Importar extratos e faturas em CSV. O app sugere o que é cada coluna e mostra uma prévia com as linhas novas, duplicadas e com erro. Nada é gravado antes da confirmação.
@@ -41,24 +45,35 @@ Para desenvolvedores, a API tem documentação interativa com Swagger e devolve 
 | POST | `/api/importacoes` | Sim |
 | GET, POST | `/api/importacoes/perfis` | Sim |
 | GET, PUT, DELETE | `/api/importacoes/perfis/{id}` | Sim |
+| GET, POST | `/api/orcamentos` | Sim |
+| PUT, DELETE | `/api/orcamentos/{id}` | Sim |
+| POST | `/api/orcamentos/copiar` | Sim |
+| GET, POST | `/api/metas` | Sim |
+| GET, PUT, DELETE | `/api/metas/{id}` | Sim |
+| GET | `/api/relatorios/resumo` | Sim |
+| GET | `/api/relatorios/gastos-por-categoria` | Sim |
+| GET | `/api/relatorios/evolucao` | Sim |
+| GET | `/api/relatorios/maiores-estabelecimentos` | Sim |
 
 As três rotas que recebem arquivo usam `multipart/form-data`, com a parte `arquivo` e a parte `dados`, em JSON (opcional na análise). A análise sugere as colunas, a prévia confere sem gravar e a última grava.
+
+Os relatórios e a lista de orçamentos exigem o mês na URL, como em `?mes=2026-11`. A rota de maiores estabelecimentos aceita também `limite`, de 1 a 20 (o padrão é 5).
 
 <!-- TODO: capturas das telas em docs/imagens/ -->
 
 ## Arquitetura
 
-Linha cheia: já existe. Linha tracejada: planejado.
-
 ```mermaid
 flowchart LR
     subgraph front["Frontend React"]
         telas["cadastro, login, transações, importação CSV, contas, categorias, regras"]
-        telasFuturas["painel com gráficos (planejado)"]
+        planejamento["orçamentos, metas"]
+        painel["painel com gráficos"]
     end
 
     telas --> api
-    telasFuturas -.-> api
+    planejamento --> api
+    painel --> api
     swagger["Swagger UI"] --> api
 
     subgraph api["API Spring Boot"]
@@ -67,7 +82,9 @@ flowchart LR
         categorias["categorias: categorias e regras"]
         transacoes["transacoes"]
         importacao["importacao: análise, prévia, gravação e perfis"]
-        futuros["orçamentos, metas, relatórios (planejados)"]
+        orcamentos["orcamentos"]
+        metas["metas"]
+        relatorios["relatorios: totais do painel, somados em SQL"]
     end
 
     auth --> banco[("PostgreSQL + Flyway")]
@@ -75,16 +92,17 @@ flowchart LR
     categorias --> banco
     transacoes --> banco
     importacao --> banco
-    futuros -.-> banco
-
-    classDef planejado stroke-dasharray: 5 5
-    class telasFuturas,futuros planejado
+    orcamentos --> banco
+    metas --> banco
+    relatorios --> banco
 ```
 
 ## Decisões técnicas
 
 - Dados de outro usuário respondem 404, como se não existissem, e o banco impede ligar dados de usuários diferentes.
 - Dinheiro em centavos, em número inteiro.
+- Relatórios somados em SQL, no banco, com tempo máximo de 5 segundos por consulta.
+- Gráficos baixados só no painel, com os mesmos números em texto ou tabela.
 - Regras reaplicadas em um único `UPDATE` no banco.
 - Prévia da importação sem guardar o arquivo: a confirmação confere tudo de novo.
 - Duplicatas reconhecidas por contagem, porque duas compras iguais no mesmo dia são possíveis.
@@ -177,7 +195,7 @@ A pasta [samples/](samples) tem três arquivos com dados fictícios. Os números
 3. A prévia mostra 31 linhas novas e 1 com erro. O erro é proposital: a linha 19 tem a data 31/11, que não existe. Clique em **Importar 31 transações**.
 4. Faça a prévia do mesmo arquivo na mesma conta. Agora são 0 novas, 31 duplicadas e o mesmo erro.
 5. Ainda na conta corrente, importe `banco-aurora-sobreposto.csv`, que repete parte de novembro. São 13 novas e 12 duplicadas.
-6. Escolha o cartão e o arquivo `cartao-horizonte.csv`. É uma fatura, em que as compras aparecem positivas: marque **Inverter o sinal** antes da prévia. São 29 novas, com as compras como despesa.
+6. Escolha o cartão e o arquivo `cartao-horizonte.csv`. É uma fatura, em que as compras aparecem positivas: marque **Inverter o sinal** antes da prévia. São 29 novas, com as compras como despesa. Desmarque a linha "Pagamento da fatura", que entraria como receita, e importe as outras 28.
 
 Para usar o seu próprio extrato, guarde o arquivo fora do repositório ou na pasta `extratos/`. O `.gitignore` ignora essa pasta e qualquer CSV fora de `samples/`.
 
@@ -192,7 +210,26 @@ Limites da importação:
 | Perfis por usuário | 50 | 409 |
 | Transações por usuário, somando as lançadas à mão | 50.000 | 409 |
 
-### 6. Alternativa para desenvolvedores: Swagger
+### 6. Testar o painel, um orçamento e uma meta
+
+Este roteiro continua o anterior, com os três arquivos importados.
+
+1. Em **Regras**, crie uma regra: quando a descrição contém `mercado`, usar a categoria Mercado. Depois, clique em **Reaplicar às transações antigas**.
+2. Abra o **Painel** e escolha novembro de 2026. Ele mostra o resumo do mês, os gastos por categoria e os lugares com maior gasto. O que nenhuma regra pegou aparece em "Sem categoria".
+3. Em **Orçamentos**, escolha novembro de 2026 e clique em **Novo orçamento**. Use a categoria Mercado e o limite `1500,00`. O gasto é de R$ 1.200,00, ou 80% do limite, e a situação é "Atenção".
+4. Passe para dezembro de 2026 e clique em **Copiar de novembro de 2026**. O mesmo limite passa a valer em dezembro.
+5. Em **Metas**, clique em **Nova meta**. Informe um nome, `3000,00` para juntar, `750,00` já guardados e um prazo futuro. A meta aparece com 25%. Para registrar o que guardar depois, use **Atualizar valor**.
+
+Limites por usuário:
+
+| Limite | Valor | Resposta da API |
+| --- | --- | --- |
+| Categorias | 100 | 409 |
+| Regras | 200 | 409 |
+| Orçamentos, somando todos os meses | 5.000 | 409 |
+| Metas | 50 | 409 |
+
+### 7. Alternativa para desenvolvedores: Swagger
 
 1. Abra http://localhost:8080/swagger-ui.html.
 2. Execute `POST /api/auth/cadastro` ou `POST /api/auth/login`.
@@ -252,7 +289,7 @@ O valor fica gravado no build. Para mudá-lo na sua máquina, copie `frontend/.e
 
 <!-- TODO: selo do CI -->
 
-São 882 testes no backend e 334 no frontend.
+São 1161 testes no backend e 615 no frontend.
 
 ### Backend
 
@@ -293,8 +330,16 @@ O `build:local` usa a API deste computador e precisa de `VITE_API_URL=http://loc
 - Swagger público, sem login.
 - Valor, data e conta de uma transação não podem ser editados: apague e lance de novo.
 - Uma conta só pode ser apagada quando não tem transações.
-- Até 200 regras por usuário.
 - Criar ou alterar uma regra não muda as transações já lançadas: é preciso reaplicar.
+- Excluir uma categoria apaga também as regras e os orçamentos dela, de todos os meses.
+
+No painel, nos orçamentos e nas metas:
+
+- **Fatura do cartão contada duas vezes:** se você importar a fatura e também o extrato do banco com o pagamento dela, o gasto entra em dobro, uma vez nas compras e outra no pagamento. Desmarque a linha do pagamento na prévia do extrato. Na fatura, desmarque também a linha do pagamento recebido, que entraria como receita.
+- Uma transferência entre as suas contas também conta como despesa em uma e receita na outra.
+- Um reembolso ou estorno conta como receita e não diminui o gasto da categoria nem do orçamento.
+- Os lugares com maior gasto são agrupados pela descrição, sem diferenciar maiúsculas e acentos. `Mercado Azul` e `Mercado Azul loja 2` aparecem separados.
+- O progresso da meta é informado à mão. Ele não acompanha as transações nem o saldo das contas.
 
 Na importação de CSV:
 
@@ -309,7 +354,6 @@ Na importação de CSV:
 
 Nada desta lista existe ainda:
 
-- Orçamentos, metas, relatórios e painel com gráficos.
 - Modo demo.
 - CI e deploy.
 

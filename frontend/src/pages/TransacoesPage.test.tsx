@@ -1,16 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryClient } from '../api/queryClient'
 import { iniciarSessao } from '../api/sessao'
 import type { Transacao } from '../api/tipos'
 import { App } from '../App'
 import { ANA, BANCO, LAZER, MERCADO, PADARIA, pagina, respostaPresa, simularApi } from '../test/api'
+import { respirar } from '../test/importacao'
 
 /** A consulta repete uma vez, após 1 s, antes de mostrar a falha. */
 const COM_REPETICAO = { timeout: 4000 }
 
 beforeEach(() => {
   iniciarSessao(ANA)
+  window.location.hash = '#/transacoes'
 })
 
 const dialogo = () => within(screen.getByRole('dialog'))
@@ -34,6 +37,44 @@ describe('API fora do ar', () => {
     expect(await screen.findByText('Padaria')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Lançar transação' })).toBeEnabled()
+  })
+
+  it('mantém o aviso e o foco durante a tentativa e depois leva o foco ao título', async () => {
+    const presa = respostaPresa()
+    const api = simularApi()
+    const { ...noAr } = api.rotas
+    for (const rota of Object.keys(noAr)) api.rotas[rota] = () => [403, { detail: 'Recusado.' }]
+    render(<App />)
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1))
+
+    Object.assign(api.rotas, noAr, { 'GET /api/contas': () => presa.espera })
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByRole('button', { name: 'Tentando…' })).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent('Recusado.')
+    await act(async () => presa.liberar(200, [BANCO]))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
+  it('mantém a lista já carregada, com um aviso só, quando tudo falha ao atualizar', async () => {
+    const api = simularApi()
+    render(<App />)
+    await screen.findByText('Padaria')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lançar transação' })).toBeEnabled())
+    const { ...noAr } = api.rotas
+    for (const rota of Object.keys(noAr)) api.rotas[rota] = () => [403, { detail: 'Recusado.' }]
+    await act(() => queryClient.invalidateQueries())
+    await screen.findAllByRole('alert')
+    await act(respirar)
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Recusado.')
+    expect(screen.getByText('Padaria')).toBeInTheDocument()
+
+    Object.assign(api.rotas, noAr)
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByText('Padaria')).toBeInTheDocument()
   })
 
   it('mostra as transações mesmo quando só as categorias falham', async () => {

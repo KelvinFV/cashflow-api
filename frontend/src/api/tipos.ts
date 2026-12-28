@@ -196,6 +196,95 @@ export interface Perfil extends PerfilRequest {
   id: number
 }
 
+export type SituacaoDoOrcamento = 'OK' | 'ATENCAO' | 'ESTOURADO'
+
+export interface Orcamento {
+  id: number
+  /** Texto aaaa-mm, como em todos os relatórios. */
+  mes: string
+  categoria: Categoria
+  limiteCentavos: number
+  gastoCentavos: number
+  /** Inteiro arredondado para baixo; pode passar de 100. */
+  percentual: number
+  situacao: SituacaoDoOrcamento
+}
+
+export interface NovoOrcamentoRequest {
+  mes: string
+  categoriaId: number | null
+  limiteCentavos: number
+}
+
+export interface EdicaoOrcamentoRequest {
+  limiteCentavos: number
+}
+
+export interface CopiaDeOrcamentos {
+  copiados: number
+}
+
+export type SituacaoDaMeta = 'EM_ANDAMENTO' | 'ATRASADA' | 'CONCLUIDA'
+
+export interface MetaRequest {
+  nome: string
+  valorAlvoCentavos: number
+  valorGuardadoCentavos: number
+  prazo: string
+}
+
+export interface Meta extends MetaRequest {
+  id: number
+  /** Inteiro arredondado para baixo; pode passar de 100. */
+  percentual: number
+  situacao: SituacaoDaMeta
+}
+
+/** Nos relatórios, as despesas vêm positivas. */
+export interface Movimento {
+  mes: string
+  receitasCentavos: number
+  despesasCentavos: number
+  saldoCentavos: number
+}
+
+export interface ResumoMensal extends Movimento {
+  /** Nula quando não há mês anterior para comparar. */
+  mediaDespesasCentavos: number | null
+  mesesNaMedia: number
+  /** Nula também quando a média é zero. */
+  variacaoPercentual: number | null
+}
+
+export interface GastoDaCategoria {
+  /** Nula significa "Sem categoria". */
+  categoria: Categoria | null
+  totalCentavos: number
+  mediaCentavos: number | null
+}
+
+export interface GastosPorCategoria {
+  mes: string
+  totalCentavos: number
+  categorias: GastoDaCategoria[]
+}
+
+export interface Evolucao {
+  /** Do mais antigo ao mais novo, até 12. */
+  meses: Movimento[]
+}
+
+export interface Estabelecimento {
+  descricao: string
+  totalCentavos: number
+  quantidade: number
+}
+
+export interface MaioresEstabelecimentos {
+  mes: string
+  estabelecimentos: Estabelecimento[]
+}
+
 export interface ErroCampo {
   campo: string
   mensagem: string

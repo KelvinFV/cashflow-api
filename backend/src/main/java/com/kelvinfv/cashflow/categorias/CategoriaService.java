@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.categorias;
 
+import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import com.kelvinfv.cashflow.comum.CampoInvalidoException;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
@@ -22,13 +23,18 @@ public class CategoriaService {
     static final List<String> PADRAO = List.of("Alimentação", "Mercado", "Transporte", "Moradia", "Saúde",
             "Educação", "Lazer", "Compras", "Assinaturas", "Salário", "Outros");
 
+    /** Limita também a cópia de orçamentos, que grava no máximo um por categoria. */
+    static final int MAXIMO_POR_USUARIO = 100;
+
     private static final String SEM_CATEGORIA = Textos.normalizar("Sem categoria");
 
     private final CategoriaRepository categorias;
+    private final UsuarioRepository usuarios;
     private final Clock clock;
 
-    public CategoriaService(CategoriaRepository categorias, Clock clock) {
+    public CategoriaService(CategoriaRepository categorias, UsuarioRepository usuarios, Clock clock) {
         this.categorias = categorias;
+        this.usuarios = usuarios;
         this.clock = clock;
     }
 
@@ -48,6 +54,12 @@ public class CategoriaService {
     @Transactional
     public CategoriaResponse criar(CategoriaRequest pedido, Long usuarioId) {
         recusarNomeReservado(pedido.nome());
+        // Sem o bloqueio, criações simultâneas contariam as mesmas categorias e passariam do teto.
+        usuarios.bloquearUsuario(usuarioId);
+        if (categorias.countByUsuarioId(usuarioId) >= MAXIMO_POR_USUARIO) {
+            throw new ConflitoException("Você já tem " + MAXIMO_POR_USUARIO
+                    + " categorias, o máximo permitido. Exclua uma para criar outra.");
+        }
         return salvar(new Categoria(usuarioId, pedido.nome(), agora()));
     }
 
@@ -60,8 +72,9 @@ public class CategoriaService {
     }
 
     /**
-     * As regras da categoria são apagadas pelo ON DELETE CASCADE. As transações são desvinculadas antes, porque
-     * a FK só zera categoria_id, e não categoria_manual. O bloqueio impede que outra passe a usar a categoria no meio.
+     * As regras e os orçamentos da categoria são apagados pelo ON DELETE CASCADE. As transações são desvinculadas
+     * antes, porque a FK só zera categoria_id, e não categoria_manual. O bloqueio impede que outra passe a usar a
+     * categoria no meio.
      */
     @Transactional
     public void excluir(Long id, Long usuarioId) {
@@ -73,6 +86,12 @@ public class CategoriaService {
     /** Para os outros services: a categoria, ou 404 se não existir ou for de outro usuário. */
     public Categoria obter(Long id, Long usuarioId) {
         return categorias.findByIdAndUsuarioId(id, usuarioId).orElseThrow(CategoriaService::naoEncontrada);
+    }
+
+    /** Para os outros services: nenhuma categoria do usuário é excluída até o fim da transação de quem chama. */
+    @Transactional
+    public void proteger(Long usuarioId) {
+        categorias.protegerCategorias(usuarioId);
     }
 
     public static NaoEncontradoException naoEncontrada() {

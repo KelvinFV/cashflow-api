@@ -30,6 +30,9 @@ public abstract class TesteComTransacoes extends TesteDeIntegracao {
     protected static final String CONTAS = "/api/contas";
     protected static final String IMPORTACOES = "/api/importacoes";
     protected static final String PERFIS = IMPORTACOES + "/perfis";
+    protected static final String ORCAMENTOS = "/api/orcamentos";
+    protected static final String METAS = "/api/metas";
+    protected static final String RELATORIOS = "/api/relatorios";
     protected static final long ID_INEXISTENTE = Long.MAX_VALUE;
     protected static final LocalDate DIA = LocalDate.of(2031, 3, 10);
 
@@ -82,6 +85,17 @@ public abstract class TesteComTransacoes extends TesteDeIntegracao {
                 + "array['data', 'descricao', 'valor'], now())", dono.getId(), nome);
     }
 
+    /** O mês é o primeiro dia dele. */
+    protected long novoOrcamento(Usuario dono, long categoria, LocalDate mes, long limite) {
+        return inserir("insert into orcamentos (usuario_id, categoria_id, mes, limite_centavos, criado_em) "
+                + "values (?, ?, ?, ?, now())", dono.getId(), categoria, mes, limite);
+    }
+
+    protected long novaMeta(Usuario dono, String nome, long alvo, long guardado, LocalDate prazo) {
+        return inserir("insert into metas (usuario_id, nome, valor_alvo_centavos, valor_guardado_centavos, prazo, "
+                + "criado_em) values (?, ?, ?, ?, ?, now())", dono.getId(), nome, alvo, guardado, prazo);
+    }
+
     protected Map<String, Object> linha(String tabela, long id) {
         return jdbc.queryForMap("select * from " + tabela + " where id = ?", id);
     }
@@ -94,7 +108,7 @@ public abstract class TesteComTransacoes extends TesteDeIntegracao {
     protected List<String> fotografiaDoBanco() {
         List<String> linhas = new ArrayList<>();
         for (String tabela : List.of("usuarios", "contas", "categorias", "regras", "transacoes",
-                "perfis_de_importacao")) {
+                "perfis_de_importacao", "orcamentos", "metas")) {
             jdbc.queryForList("select to_jsonb(t)::text from " + tabela + " t order by id", String.class)
                     .forEach(linha -> linhas.add(tabela + " " + linha));
         }

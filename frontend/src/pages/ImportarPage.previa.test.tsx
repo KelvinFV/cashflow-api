@@ -1,5 +1,5 @@
 import { screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { beforeEach, expect, it } from 'vitest'
 import { iniciarSessao } from '../api/sessao'
 import type { LinhaDaPrevia } from '../api/tipos'

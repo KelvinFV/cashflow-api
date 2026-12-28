@@ -1,0 +1,423 @@
+/* Seletor de mês */
+.seletor-de-mes {
+  position: relative;
+  display: flex;
+  gap: 0.375rem;
+}
+
+.seletor-de-mes .botao {
+  flex: none;
+  width: 2.75rem;
+  padding: 0;
+}
+
+.seletor-de-mes select {
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  font-weight: 600;
+}
+
+.acoes-do-mes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.acoes-do-mes p {
+  color: var(--tinta-suave);
+}
+
+/* Orçamentos e metas com barra */
+.progresso {
+  --cor: var(--destaque);
+  display: grid;
+  flex: 1;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.progresso-bom {
+  --cor: var(--receita);
+}
+
+.progresso-atencao {
+  --cor: var(--atencao);
+}
+
+.progresso-ruim {
+  --cor: var(--despesa);
+}
+
+.progresso-topo,
+.progresso-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.progresso-topo strong {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.situacao {
+  padding: 0 0.5rem;
+  border: 1px solid var(--cor);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.progresso-barra {
+  height: 0.625rem;
+  border-radius: 999px;
+  background: var(--linha);
+  overflow: hidden;
+}
+
+.progresso-barra span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cor);
+}
+
+.progresso-numeros,
+.progresso-prazo {
+  color: var(--tinta-suave);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.progresso-diferenca {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.lista-de-progresso li {
+  flex-wrap: wrap;
+  padding: 0.875rem 0.75rem 0.875rem 1.125rem;
+}
+
+.lista-de-progresso .progresso {
+  flex-basis: 24rem;
+}
+
+.lista-de-progresso .acoes {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/* Painel */
+.painel-conteudo {
+  display: contents;
+}
+
+/* Com display: contents, a regra de main > * não alcança os blocos. */
+.painel-conteudo > * {
+  min-width: 0;
+}
+
+.painel-conteudo[hidden] {
+  display: none;
+}
+
+.resumo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+.resumo-aviso {
+  margin-bottom: 1rem;
+}
+
+.resumo > div,
+.bloco {
+  min-width: 0;
+  padding: 1.125rem 1.25rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.resumo dt,
+.resumo-detalhe {
+  color: var(--tinta-suave);
+  font-size: 0.9375rem;
+}
+
+.resumo dt {
+  font-weight: 600;
+}
+
+.resumo dd {
+  margin: 0;
+}
+
+.resumo-valor {
+  font-family: var(--fonte-titulo);
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.painel {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.bloco {
+  display: grid;
+  gap: 1rem;
+}
+
+.bloco > * {
+  min-width: 0;
+}
+
+.bloco h2 {
+  font-size: 1.125rem;
+}
+
+.bloco-periodo {
+  margin-top: -0.75rem;
+  color: var(--tinta-suave);
+  font-size: 0.9375rem;
+}
+
+.bloco-vazio {
+  padding: 1rem 0;
+  color: var(--tinta-suave);
+}
+
+.gastos {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.gastos-rosca {
+  position: relative;
+  width: 100%;
+  max-width: 13rem;
+  margin: 0 auto;
+}
+
+.grafico-rosca {
+  aspect-ratio: 1;
+}
+
+/* Enquanto o código do gráfico baixa, o desenho dele em cor neutra guarda o lugar. */
+.grafico-rosca.grafico-esperando {
+  background: radial-gradient(closest-side, transparent 66%, var(--linha) 66.5% 99.5%, transparent);
+}
+
+.grafico-barras.grafico-esperando {
+  border-radius: var(--raio);
+  background: var(--linha);
+}
+
+/* O total fica no furo da rosca; sem o gráfico, segue embaixo do aviso. */
+.gastos-total {
+  display: grid;
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.grafico-rosca + .gastos-total {
+  position: absolute;
+  inset: 18%;
+  align-content: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.gastos-total span {
+  color: var(--tinta-suave);
+  font-size: 0.8125rem;
+}
+
+.gastos-total strong {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.valores li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0;
+}
+
+.valores li + li {
+  border-top: 1px solid var(--linha);
+}
+
+.valores-cor {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 3px;
+}
+
+.valores-nome {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.valores-nome small {
+  display: block;
+  color: var(--tinta-suave);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* O filete duplo dos livros-caixa, como na tabela de transações. */
+.valores-numeros {
+  display: grid;
+  min-width: 7.5rem;
+  padding-left: 0.625rem;
+  border-left: 3px double var(--filete);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.valores-numeros strong {
+  font-weight: 600;
+}
+
+.valores-numeros small {
+  color: var(--tinta-suave);
+  font-size: 0.8125rem;
+}
+
+.legenda {
+  display: flex;
+  gap: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.legenda li::before {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border-radius: 3px;
+  background: var(--grafico-receita);
+  content: '';
+}
+
+.legenda .legenda-despesas::before {
+  background: var(--grafico-despesa);
+}
+
+.grafico-barras {
+  height: 16rem;
+}
+
+.grafico-dica {
+  max-width: 14rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.numeros summary {
+  width: fit-content;
+  color: var(--destaque);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.numeros-rolagem {
+  margin-top: 0.75rem;
+  overflow-x: auto;
+}
+
+.numeros table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.numeros :is(th, td) {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--linha);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.numeros th {
+  font-weight: 600;
+}
+
+.numeros th:first-child {
+  text-align: left;
+}
+
+.orcamentos-do-painel {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (max-width: 70rem) {
+  .painel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .resumo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .resumo > div,
+  .bloco {
+    padding: 1rem;
+  }
+
+  /* Vale mais que a largura total dos botões do cabeçalho. */
+  .cabecalho-acoes .seletor-de-mes .botao {
+    width: 2.75rem;
+  }
+
+  .seletor-de-mes select[aria-label='Mês'] {
+    flex: 1;
+  }
+}
+
+@media (max-width: 36rem) {
+  .gastos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lista-de-progresso .progresso {
+    flex-basis: 100%;
+  }
+}

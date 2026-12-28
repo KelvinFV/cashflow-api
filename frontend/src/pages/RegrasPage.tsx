@@ -10,6 +10,7 @@ import { MensagemDeErro, MensagemDeSucesso } from '../components/Mensagens'
 import { useCategorias, useRegras } from '../hooks/consultas'
 import { useAcao } from '../hooks/useAcao'
 import { useDialogo } from '../hooks/useDialogo'
+import { useFalha } from '../hooks/useFalha'
 import { resumirReaplicacao } from '../utils/textos'
 
 type Aberto = { acao: 'criar' } | { acao: 'editar' | 'apagar'; regra: Regra }
@@ -17,6 +18,9 @@ type Aberto = { acao: 'criar' } | { acao: 'editar' | 'apagar'; regra: Regra }
 export function RegrasPage() {
   const consulta = useRegras()
   const categorias = useCategorias()
+  const falhaDasRegras = useFalha(consulta)
+  const falhaDasCategorias = useFalha(categorias)
+  const tudoFalhou = falhaDasRegras !== null && falhaDasCategorias !== null
   const { aberto, mensagem, abrir, fechar, avisar, concluir } = useDialogo<Aberto>()
   const reaplicacao = useAcao({
     enviar: regras.reaplicar,
@@ -47,75 +51,73 @@ export function RegrasPage() {
         </button>
       </CabecalhoDaPagina>
       <MensagemDeSucesso>{mensagem}</MensagemDeSucesso>
-      {categorias.isError && !consulta.isError && <Falha consultas={[categorias]} />}
+      {falhaDasCategorias && (
+        <Falha consultas={falhaDasRegras ? [falhaDasRegras, falhaDasCategorias] : [falhaDasCategorias]} />
+      )}
       {semCategorias && (
         <p className="mensagem mensagem-aviso">
           Toda regra aponta para uma categoria. <Link to="/categorias">Crie uma categoria</Link> primeiro.
         </p>
       )}
 
-      {categorias.isError && consulta.isError ? (
-        <Falha consultas={[consulta, categorias]} />
-      ) : (
-        <EstadoDaConsulta consulta={consulta}>
-          {(lista) =>
-            lista.length === 0 ? (
-              <Vazio titulo="Nenhuma regra ainda">
-                <p>Exemplo: quando a descrição contém “padaria”, usar a categoria Alimentação.</p>
-              </Vazio>
-            ) : (
-              <>
-                <ol className="lista">
-                  {lista.map((regra) => (
-                    <li key={regra.id}>
-                      <div className="lista-texto">
-                        <strong>“{regra.texto}”</strong>
-                        <span>
-                          vai para {regra.categoria.nome}, prioridade {regra.prioridade}
-                        </span>
-                      </div>
-                      <div className="acoes">
-                        <button
-                          type="button"
-                          className="botao-texto"
-                          aria-label={`Editar regra ${regra.texto}`}
-                          disabled={!categorias.data}
-                          onClick={() => iniciar({ acao: 'editar', regra })}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          className="botao-texto botao-texto-perigo"
-                          aria-label={`Apagar regra ${regra.texto}`}
-                          onClick={() => iniciar({ acao: 'apagar', regra })}
-                        >
-                          Apagar
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-                <section className="reaplicar">
-                  <p>Regras novas valem para os próximos lançamentos. Categorias escolhidas à mão nunca mudam.</p>
-                  <button
-                    type="button"
-                    className="botao"
-                    disabled={reaplicacao.enviando}
-                    onClick={() => {
-                      avisar(undefined)
-                      reaplicacao.executar()
-                    }}
-                  >
-                    {reaplicacao.enviando ? 'Reaplicando…' : 'Reaplicar às transações antigas'}
-                  </button>
-                  <MensagemDeErro>{reaplicacao.erro ? mensagemDoErro(reaplicacao.erro) : undefined}</MensagemDeErro>
-                </section>
-              </>
-            )
-          }
-        </EstadoDaConsulta>
-      )}
+      <EstadoDaConsulta consulta={consulta} avisoNaPagina={tudoFalhou}>
+        {(lista) =>
+          lista.length === 0 ? (
+            <Vazio titulo="Nenhuma regra ainda">
+              <p>Exemplo: quando a descrição contém “padaria”, usar a categoria Alimentação.</p>
+            </Vazio>
+          ) : (
+            <>
+              <ol className="lista">
+                {lista.map((regra) => (
+                  <li key={regra.id}>
+                    <div className="lista-texto">
+                      <strong>“{regra.texto}”</strong>
+                      <span>
+                        vai para {regra.categoria.nome}, prioridade {regra.prioridade}
+                      </span>
+                    </div>
+                    <div className="acoes">
+                      <button
+                        type="button"
+                        className="botao-texto"
+                        aria-label={`Editar regra ${regra.texto}`}
+                        disabled={!categorias.data}
+                        onClick={() => iniciar({ acao: 'editar', regra })}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="botao-texto botao-texto-perigo"
+                        aria-label={`Apagar regra ${regra.texto}`}
+                        onClick={() => iniciar({ acao: 'apagar', regra })}
+                      >
+                        Apagar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <section className="reaplicar">
+                <p>Regras novas valem para os próximos lançamentos. Categorias escolhidas à mão nunca mudam.</p>
+                <button
+                  type="button"
+                  className="botao"
+                  disabled={reaplicacao.enviando}
+                  onClick={() => {
+                    avisar(undefined)
+                    reaplicacao.executar()
+                  }}
+                >
+                  {reaplicacao.enviando ? 'Reaplicando…' : 'Reaplicar às transações antigas'}
+                </button>
+                <MensagemDeErro>{reaplicacao.erro ? mensagemDoErro(reaplicacao.erro) : undefined}</MensagemDeErro>
+              </section>
+            </>
+          )
+        }
+      </EstadoDaConsulta>
 
       {aberto?.acao === 'criar' && (
         <DialogoDeRegra

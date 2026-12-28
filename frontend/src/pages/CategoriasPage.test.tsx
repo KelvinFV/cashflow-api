@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent from '../test/usuario'
 import { beforeEach, expect, it } from 'vitest'
 import { iniciarSessao } from '../api/sessao'
 import type { Categoria, CategoriaRequest } from '../api/tipos'
@@ -41,6 +41,7 @@ function simular() {
 
 /** Deixa transações e regras em cache antes de mexer na categoria. */
 async function visitarTudo() {
+  window.location.hash = '#/transacoes'
   render(<App />)
   await screen.findByRole('cell', { name: 'Mercado' })
   await irPara('Regras')
@@ -70,6 +71,17 @@ it('mostra o nome repetido no diálogo, sem perder o que foi digitado', async ()
 
   expect(await dialogo().findByRole('alert')).toHaveTextContent('Já existe uma categoria com esse nome.')
   expect(dialogo().getByLabelText('Nome')).toHaveValue('Mercado')
+})
+
+it('mostra o teto de 100 categorias com o texto da API', async () => {
+  const api = simular()
+  const detail = 'Você já tem 100 categorias, o máximo permitido. Exclua uma para criar outra.'
+  api.rotas['POST /api/categorias'] = () => [409, { detail }]
+  window.location.hash = '#/categorias'
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Nova categoria' }))
+  await userEvent.type(dialogo().getByLabelText('Nome'), 'Transporte{Enter}')
+  expect(await dialogo().findByRole('alert')).toHaveTextContent(detail)
 })
 
 it('renomear atualiza as transações e as regras já carregadas', async () => {

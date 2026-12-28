@@ -5,6 +5,7 @@ import './estilos/base.css'
 import './estilos/componentes.css'
 import './estilos/paginas.css'
 import './estilos/importacao.css'
+import './estilos/painel.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

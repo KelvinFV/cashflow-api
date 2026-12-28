@@ -1,16 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { sair } from '../api/sessao'
 import { useSessao } from '../hooks/useSessao'
 import { Marca } from './Marca'
-
-const PAGINAS = [
-  { caminho: '/', nome: 'Transações' },
-  { caminho: '/importar', nome: 'Importar' },
-  { caminho: '/contas', nome: 'Contas' },
-  { caminho: '/categorias', nome: 'Categorias' },
-  { caminho: '/regras', nome: 'Regras' },
-]
+import { Navegacao } from './Navegacao'
 
 export function Layout() {
   const { sessao } = useSessao()
@@ -32,17 +25,7 @@ export function Layout() {
       </a>
       <header className="lateral">
         <Marca />
-        <nav aria-label="Principal">
-          <ul>
-            {PAGINAS.map(({ caminho, nome }) => (
-              <li key={caminho}>
-                <NavLink to={caminho} end>
-                  {nome}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <Navegacao />
         <div className="usuario">
           <span className="usuario-nome">{sessao?.usuario.nome}</span>
           <button type="button" className="usuario-sair" onClick={sair}>
