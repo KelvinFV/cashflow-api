@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import type { Importacao } from '../../hooks/useImportacao'
+import { useSessao } from '../../hooks/useSessao'
 import { CONTA_SUMIU } from '../../utils/errosDaImportacao'
 import { Campo } from '../Campo'
 import { DialogoDeConta } from '../DialogoDeConta'
 import { EstadoDaConsulta, Vazio } from '../EstadoDaConsulta'
 import { MensagemDeErro } from '../Mensagens'
+import { ExtratosDeExemplo } from './ExtratosDeExemplo'
 import { TituloDoPasso } from './TituloDoPasso'
 import { ZonaDeArquivo } from './ZonaDeArquivo'
 
 export function PassoArquivo({ importacao }: { importacao: Importacao }) {
   const { contas, estado, analisando, mudar, escolherArquivos, continuarDoArquivo } = importacao
   const { erros, contaId, contaPerdida, arquivo, analise } = estado
+  const visitante = useSessao().sessao?.usuario.visitante
   const [criandoConta, setCriandoConta] = useState(false)
 
   return (
@@ -18,6 +21,7 @@ export function PassoArquivo({ importacao }: { importacao: Importacao }) {
       <TituloDoPasso titulo="Escolha a conta e o arquivo">
         O CSV é uma lista de transações em texto, que quase todo banco deixa baixar. Nada é gravado antes de você conferir.
       </TituloDoPasso>
+      {visitante && <ExtratosDeExemplo />}
       <EstadoDaConsulta consulta={contas}>
         {(lista) =>
           lista.length === 0 ? (
@@ -55,6 +59,11 @@ export function PassoArquivo({ importacao }: { importacao: Importacao }) {
                 )}
               </Campo>
               <ZonaDeArquivo
+                dica={
+                  visitante
+                    ? 'Escolha um dos arquivos de exemplo que você baixou.'
+                    : 'Procure no site ou no aplicativo do banco a opção de exportar o extrato em CSV. O máximo é 1 MB.'
+                }
                 nome={arquivo?.name}
                 lendo={analisando}
                 erro={erros.campos.arquivo}

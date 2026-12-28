@@ -5,6 +5,7 @@ import com.kelvinfv.cashflow.categorias.Categoria;
 import com.kelvinfv.cashflow.categorias.CategoriaService;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
+import com.kelvinfv.cashflow.comum.Textos;
 import com.kelvinfv.cashflow.comum.Violacoes;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrcamentoService {
 
     static final int MAXIMO_POR_USUARIO = 5_000;
+    static final int MAXIMO_POR_VISITANTE = 300;
 
     private final OrcamentoRepository orcamentos;
     private final CategoriaService categorias;
@@ -49,8 +51,9 @@ public class OrcamentoService {
         Categoria categoria = categorias.obter(pedido.categoriaId(), usuarioId);
         // Sem o bloqueio, criações e cópias simultâneas contariam os mesmos orçamentos e passariam do teto.
         usuarios.bloquearUsuario(usuarioId);
-        if (orcamentos.countByUsuarioId(usuarioId) >= MAXIMO_POR_USUARIO) {
-            throw new ConflitoException("Você já tem 5.000 orçamentos, o máximo permitido. "
+        int maximo = maximo(usuarioId);
+        if (orcamentos.countByUsuarioId(usuarioId) >= maximo) {
+            throw new ConflitoException("Você já tem " + Textos.comMilhar(maximo) + " orçamentos, o máximo permitido. "
                     + "Exclua um para criar outro.");
         }
         return salvar(new Orcamento(usuarioId, categoria, pedido.mes(), pedido.limiteCentavos(), agora()));
@@ -83,9 +86,10 @@ public class OrcamentoService {
         usuarios.bloquearUsuario(usuarioId);
         categorias.proteger(usuarioId);
         int copiados = copiarDoMesAnterior(mes, usuarioId);
-        if (copiados > 0 && orcamentos.countByUsuarioId(usuarioId) > MAXIMO_POR_USUARIO) {
-            throw new ConflitoException("A cópia passaria do máximo de 5.000 orçamentos por usuário, e nada foi "
-                    + "copiado. Exclua alguns para continuar.");
+        int maximo = maximo(usuarioId);
+        if (copiados > 0 && orcamentos.countByUsuarioId(usuarioId) > maximo) {
+            throw new ConflitoException("A cópia passaria do máximo de " + Textos.comMilhar(maximo)
+                    + " orçamentos por usuário, e nada foi copiado. Exclua alguns para continuar.");
         }
         return new CopiaResponse(copiados);
     }
@@ -125,6 +129,10 @@ public class OrcamentoService {
 
     private static OrcamentoResponse comGasto(Orcamento orcamento, Map<Long, Long> gastos) {
         return OrcamentoResponse.de(orcamento, gastos.getOrDefault(orcamento.getCategoria().getId(), 0L));
+    }
+
+    private int maximo(Long usuarioId) {
+        return usuarios.teto(usuarioId, MAXIMO_POR_USUARIO, MAXIMO_POR_VISITANTE);
     }
 
     private Instant agora() {

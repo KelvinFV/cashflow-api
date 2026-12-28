@@ -22,6 +22,7 @@ final class Problemas {
             case 404 -> "Recurso não encontrado.";
             case 405 -> "Este método HTTP não é aceito nesta rota.";
             case 406 -> "O formato de resposta pedido não está disponível.";
+            case 408 -> "O envio demorou demais. Tente de novo.";
             case 413 -> "O conteúdo enviado é grande demais.";
             case 415 -> "O tipo de conteúdo enviado não é aceito.";
             default -> status.is5xxServerError()
@@ -37,9 +38,11 @@ final class Problemas {
             case 404 -> "Não encontrado";
             case 405 -> "Método não permitido";
             case 406 -> "Formato não disponível";
+            case 408 -> "Tempo esgotado";
             case 409 -> "Conflito";
             case 413 -> "Conteúdo grande demais";
             case 415 -> "Tipo de conteúdo não aceito";
+            case 429 -> "Muitas tentativas";
             case 503 -> "Serviço indisponível";
             default -> status.is5xxServerError() ? "Erro interno" : "Requisição inválida";
         };

@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoriaService {
 
     /** A migration V2 criou estas mesmas categorias para os usuários que já existiam. */
-    static final List<String> PADRAO = List.of("Alimentação", "Mercado", "Transporte", "Moradia", "Saúde",
+    public static final List<String> PADRAO = List.of("Alimentação", "Mercado", "Transporte", "Moradia", "Saúde",
             "Educação", "Lazer", "Compras", "Assinaturas", "Salário", "Outros");
 
     /** Limita também a cópia de orçamentos, que grava no máximo um por categoria. */
@@ -92,6 +92,12 @@ public class CategoriaService {
     @Transactional
     public void proteger(Long usuarioId) {
         categorias.protegerCategorias(usuarioId);
+    }
+
+    /** Como o anterior, para uma categoria só. Se ela não existir, não faz nada. */
+    @Transactional
+    public void proteger(Long id, Long usuarioId) {
+        categorias.protegerCategoria(id, usuarioId);
     }
 
     public static NaoEncontradoException naoEncontrada() {

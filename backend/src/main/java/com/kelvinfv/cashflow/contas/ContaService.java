@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.contas;
 
+import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
 import com.kelvinfv.cashflow.comum.Violacoes;
@@ -15,11 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ContaService {
 
+    static final int MAXIMO_POR_USUARIO = 50;
+    static final int MAXIMO_POR_VISITANTE = 20;
+
     private final ContaRepository contas;
+    private final UsuarioRepository usuarios;
     private final Clock clock;
 
-    public ContaService(ContaRepository contas, Clock clock) {
+    public ContaService(ContaRepository contas, UsuarioRepository usuarios, Clock clock) {
         this.contas = contas;
+        this.usuarios = usuarios;
         this.clock = clock;
     }
 
@@ -33,6 +39,7 @@ public class ContaService {
 
     @Transactional
     public ContaResponse criar(ContaRequest pedido, Long usuarioId) {
+        conferirTeto(usuarioId);
         return salvar(new Conta(usuarioId, pedido.nome(), pedido.tipo(),
                 clock.instant().truncatedTo(ChronoUnit.MICROS)));
     }
@@ -55,6 +62,16 @@ public class ContaService {
                 throw new ConflitoException("Esta conta tem transações e não pode ser excluída.");
             }
             throw erro;
+        }
+    }
+
+    /** O bloqueio impede que criações simultâneas contem as mesmas contas e passem do teto. */
+    private void conferirTeto(Long usuarioId) {
+        usuarios.bloquearUsuario(usuarioId);
+        int maximo = usuarios.teto(usuarioId, MAXIMO_POR_USUARIO, MAXIMO_POR_VISITANTE);
+        if (contas.countByUsuarioId(usuarioId) >= maximo) {
+            throw new ConflitoException("Você já tem " + maximo
+                    + " contas, o máximo permitido. Exclua uma para criar outra.");
         }
     }
 

@@ -4,6 +4,8 @@ export interface Usuario {
   id: number
   nome: string
   email: string
+  /** Usuário da demonstração: os dados são fictícios e o servidor os apaga depois que o token vence. */
+  visitante: boolean
 }
 
 export interface Autenticacao {

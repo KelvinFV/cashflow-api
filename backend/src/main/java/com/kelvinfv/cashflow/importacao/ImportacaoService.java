@@ -2,6 +2,7 @@ package com.kelvinfv.cashflow.importacao;
 
 import com.kelvinfv.cashflow.categorias.RegraService;
 import com.kelvinfv.cashflow.contas.ContaService;
+import com.kelvinfv.cashflow.limites.Origem;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -32,8 +33,9 @@ public class ImportacaoService {
         this.vagas = vagas;
     }
 
-    public AnaliseResponse analisar(Supplier<byte[]> arquivo, AnaliseRequest fixado, Long usuarioId) {
-        return vagas.processarArquivo(() -> {
+    public AnaliseResponse analisar(Supplier<byte[]> arquivo, AnaliseRequest fixado, Long usuarioId,
+            Origem origem) {
+        return vagas.conferir(usuarioId, origem, () -> {
             AnalisadorDeArquivo.Analise analise =
                     AnalisadorDeArquivo.analisar(TextoDoArquivo.decodificar(arquivo.get()), fixado);
             Long perfilId = EscolhaDePerfil.escolher(analise, perfis.salvos(usuarioId)).map(Perfil::getId).orElse(null);
@@ -42,8 +44,8 @@ public class ImportacaoService {
         });
     }
 
-    public PreviaResponse previa(Supplier<byte[]> arquivo, PreviaRequest pedido, Long usuarioId) {
-        return vagas.processarArquivo(() -> {
+    public PreviaResponse previa(Supplier<byte[]> arquivo, PreviaRequest pedido, Long usuarioId, Origem origem) {
+        return vagas.conferir(usuarioId, origem, () -> {
             contas.buscar(pedido.contaId(), usuarioId);
             List<LinhaLida> linhas = LeitorDeExtrato.ler(arquivo.get(), pedido.layout());
             return PreviaResponse.de(
@@ -52,8 +54,9 @@ public class ImportacaoService {
     }
 
     /** Refaz a leitura e a conferência: o que a prévia mostrou pode ter mudado, e o cliente não é confiável. */
-    public ImportacaoResponse importar(Supplier<byte[]> arquivo, ImportacaoRequest pedido, Long usuarioId) {
-        return vagas.importar(usuarioId, () -> {
+    public ImportacaoResponse importar(Supplier<byte[]> arquivo, ImportacaoRequest pedido, Long usuarioId,
+            Origem origem) {
+        return vagas.importar(usuarioId, origem, () -> {
             contas.buscar(pedido.contaId(), usuarioId);
             List<LinhaLida> linhas = LeitorDeExtrato.ler(arquivo.get(), pedido.layout());
             return gravacao.gravar(linhas, pedido.contaId(), Set.copyOf(pedido.ignorar()), usuarioId);

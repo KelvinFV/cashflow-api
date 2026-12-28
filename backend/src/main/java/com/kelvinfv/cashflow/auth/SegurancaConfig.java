@@ -1,6 +1,7 @@
 package com.kelvinfv.cashflow.auth;
 
 import com.kelvinfv.cashflow.comum.LimiteDoCorpo;
+import com.kelvinfv.cashflow.limites.LimitesDeAcesso;
 import jakarta.servlet.DispatcherType;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -28,6 +29,7 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -41,8 +43,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 public class SegurancaConfig {
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    public PasswordEncoder passwordEncoder(@Value("${cashflow.senhas.vagas}") int vagas,
+            @Value("${cashflow.senhas.espera}") Duration espera) {
+        return new SenhasComVagas(new BCryptPasswordEncoder(), vagas, espera);
     }
 
     /** O tamanho mínimo do segredo é conferido antes, em ConfiguracaoObrigatoria. */
@@ -74,6 +77,8 @@ public class SegurancaConfig {
     @Bean
     public SecurityFilterChain filtrosDeSeguranca(
             HttpSecurity http,
+            LimitesDeAcesso limites,
+            UsuarioRepository usuarios,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver erros) throws Exception {
         // Os erros dos filtros são entregues ao TratadorDeErros, para saírem no mesmo formato dos demais.
         AuthenticationEntryPoint naoAutenticado =
@@ -89,9 +94,13 @@ public class SegurancaConfig {
                 .cors(Customizer.withDefaults())
                 // Depois do CORS, para o frontend conseguir ler o 413; antes da autenticação, que pode ler o corpo.
                 .addFilterAfter(new LimiteDoCorpo(erros), CorsFilter.class)
+                .addFilterAfter(new FiltroDoUsuario(limites, usuarios, erros), BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(rotas -> rotas
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/cadastro", "/api/auth/login").permitAll()
+                        // Sem o perfil demo, a rota não existe, e liberada aqui ela responde 404 em vez de 401.
+                        .requestMatchers(HttpMethod.POST, "/api/auth/visitante").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/saude").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**")
                             .permitAll()
                         .anyRequest().authenticated())
@@ -112,7 +121,7 @@ public class SegurancaConfig {
         cors.setAllowedOrigins(origens);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        cors.setExposedHeaders(List.of("Location"));
+        cors.setExposedHeaders(List.of("Location", "Retry-After"));
         cors.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource rotas = new UrlBasedCorsConfigurationSource();
         rotas.registerCorsConfiguration("/**", cors);

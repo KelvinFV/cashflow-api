@@ -13,6 +13,8 @@ public interface ContaRepository extends JpaRepository<Conta, Long> {
 
     Optional<Conta> findByIdAndUsuarioId(Long id, Long usuarioId);
 
+    long countByUsuarioId(Long usuarioId);
+
     boolean existsByIdAndUsuarioId(Long id, Long usuarioId);
 
     /**

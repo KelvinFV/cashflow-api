@@ -126,6 +126,15 @@
   padding: 2.5rem 2.5rem 4rem;
 }
 
+/* A faixa da visita ocupa a primeira linha, ao lado do menu. */
+.app-visita {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app-visita .lateral {
+  grid-row: 1 / span 2;
+}
+
 .app > main > * {
   min-width: 0;
 }

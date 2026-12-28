@@ -1,7 +1,9 @@
 package com.kelvinfv.cashflow.importacao;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.PUT;
 
 import com.kelvinfv.cashflow.apoio.TesteComTransacoes;
 import com.kelvinfv.cashflow.auth.Usuario;
@@ -9,10 +11,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-/** 50.000 transações por usuário, somando todas as contas. */
+/** 10.000 transações por usuário, somando todas as contas. */
 class TetoDeTransacoesTest extends TesteComTransacoes {
 
-    private static final String DETALHE = "O máximo é de 50.000 transações por usuário";
+    private static final String DETALHE = "O máximo é de 10.000 transações por usuário";
 
     private long conta;
     private long outra;
@@ -25,23 +27,36 @@ class TetoDeTransacoesTest extends TesteComTransacoes {
 
     @Test
     void deveValerNaImportacaoENoLancamentoManual() throws Exception {
-        encher(ana, outra, 49_998);
+        encher(ana, outra, 9_998);
         encher(bia, novaConta(bia, "Banco"), 10);
         byte[] tres = extrato("10/03/2031;A;1,00", "10/03/2031;B;1,00", "10/03/2031;C;1,00");
         byte[] duas = extrato("10/03/2031;A;1,00", "10/03/2031;B;1,00");
 
         recusou(importar(tres));
-        assertThat(contar("transacoes")).isEqualTo(50_008);
+        assertThat(contar("transacoes")).isEqualTo(10_008);
         assertThat(importar(duas).getStatus()).isEqualTo(201);
 
         recusou(lancar(conta, tokenAna));
         recusou(importar(tres));
         // Nada novo para gravar: reimportar continua possível no teto.
         assertThat(corpo(importar(duas))).contains("\"gravadas\":0,\"duplicadas\":2");
-        assertThat(contar("transacoes")).isEqualTo(50_010);
+        assertThat(contar("transacoes")).isEqualTo(10_010);
 
         jdbc.update("delete from transacoes where descricao = 'A'");
         assertThat(lancar(conta, tokenAna).getStatus()).isEqualTo(201);
+    }
+
+    /** Quem já tinha mais quando o teto diminuiu não perde nada: só não inclui. */
+    @Test
+    void deveManterOsDadosDeQuemJaPassouDoTeto() throws Exception {
+        encher(ana, outra, 10_500);
+        long id = jdbc.queryForObject("select min(id) from transacoes", Long.class);
+
+        recusou(lancar(conta, tokenAna));
+        assertThat(executar(requisicao(PUT, TRANSACOES + "/" + id, tokenAna, campos("descricao", "Editada")))
+                .getStatus()).isEqualTo(200);
+        assertThat(executar(requisicao(DELETE, TRANSACOES + "/" + id, tokenAna)).getStatus()).isEqualTo(204);
+        assertThat(contar("transacoes")).isEqualTo(10_499);
     }
 
     private void encher(Usuario dono, long conta, int quantidade) {

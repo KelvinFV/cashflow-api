@@ -258,6 +258,20 @@ class IsolamentoTest extends TesteComTransacoes {
         assertThat(fotografiaDoBanco()).isEqualTo(antes);
     }
 
+    /** A rota do visitante só existe com o perfil demo (veja VisitanteTest). Aqui ela não pode criar ninguém. */
+    @Test
+    void naoDeveExistirARotaDeVisitanteSemOPerfilDemo() throws Exception {
+        List<String> antes = fotografiaDoBanco();
+
+        for (String token : new String[] {null, tokenBia}) {
+            MockHttpServletResponse resposta = executar(requisicao(POST, "/api/auth/visitante", token));
+            assertThat(resposta.getStatus()).isEqualTo(404);
+            assertThat(resposta.getContentType()).startsWith("application/problem+json");
+        }
+
+        assertThat(fotografiaDoBanco()).isEqualTo(antes);
+    }
+
     /** Se uma rota nova aparecer, este teste lembra de incluí-la nos casos acima. A reaplicação tem teste próprio. */
     @Test
     void deveConhecerTodasAsRotasDosModulosNovos() {
@@ -266,7 +280,7 @@ class IsolamentoTest extends TesteComTransacoes {
             String pacote = metodo.getBeanType().getPackageName();
             if (pacote.endsWith(".categorias") || pacote.endsWith(".transacoes")
                     || pacote.endsWith(".importacao") || pacote.endsWith(".orcamentos")
-                    || pacote.endsWith(".metas") || pacote.endsWith(".relatorios")) {
+                    || pacote.endsWith(".demo") || pacote.endsWith(".metas") || pacote.endsWith(".relatorios")) {
                 mapeamento.getMethodsCondition().getMethods().forEach(verbo -> mapeamento.getPatternValues()
                         .forEach(caminho -> existentes.add(verbo + " " + caminho)));
             }

@@ -12,6 +12,7 @@ import com.kelvinfv.cashflow.importacao.ImportacaoService;
 import com.kelvinfv.cashflow.importacao.Layout;
 import com.kelvinfv.cashflow.importacao.Separador;
 import com.kelvinfv.cashflow.importacao.SeparadorDecimal;
+import com.kelvinfv.cashflow.limites.Origem;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -208,7 +209,8 @@ class CorridasDeOrcamentoTest extends TesteDoPainel {
     private void importar() {
         Layout layout = new Layout(Separador.PONTO_E_VIRGULA, SeparadorDecimal.VIRGULA, true, 0, 1, 2, null, null,
                 false);
-        importacoes.importar(() -> FEIRA, new ImportacaoRequest(conta, layout, List.of()), ana.getId());
+        importacoes.importar(() -> FEIRA, new ImportacaoRequest(conta, layout, List.of()), ana.getId(),
+                new Origem("203.0.113.1", false));
     }
 
     private List<Long> limitesDe(LocalDate mes) {

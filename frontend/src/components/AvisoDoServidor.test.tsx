@@ -1,7 +1,9 @@
 import { act, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../App'
 import { requisitar } from '../api/cliente'
-import { respostaPresa, simularApi } from '../test/api'
+import { iniciarSessao } from '../api/sessao'
+import { ANA, respostaPresa, semResposta, simularApi } from '../test/api'
 import { regras } from '../api/recursos'
 import { AvisoDoServidor } from './AvisoDoServidor'
 import { Dialogo } from './Dialogo'
@@ -158,11 +160,11 @@ it('aparece também dentro do diálogo aberto, que cobre o resto da página', as
 it('continua na tela enquanto outra requisição ainda espera', async () => {
   const api = simularApi()
   render(<AvisoDoServidor />)
-  // Falha de rede: ninguém respondeu, então cada requisição só encerra a própria espera.
+  // Falha de rede: ninguém respondeu, então cada gravação, que não se repete, só encerra a própria espera.
   const falhar: (() => void)[] = []
-  api.rotas['GET /teste'] = () => new Promise((_, recusar) => falhar.push(() => recusar(new TypeError('Failed to fetch'))))
-  void requisitar('GET', '/teste').catch(() => {})
-  void requisitar('GET', '/teste').catch(() => {})
+  api.rotas['POST /teste'] = () => new Promise((_, recusar) => falhar.push(() => recusar(new TypeError('Failed to fetch'))))
+  void requisitar('POST', '/teste').catch(() => {})
+  void requisitar('POST', '/teste').catch(() => {})
   await passar(3000)
 
   falhar[0]?.()
@@ -171,4 +173,50 @@ it('continua na tela enquanto outra requisição ainda espera', async () => {
   falhar[1]?.()
   await passar(0)
   expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+})
+
+describe('sem resposta nenhuma, como com a API desligada', () => {
+  const SEM_RESPOSTA = /O servidor não respondeu.*acordando ou fora do ar.*1 minuto/
+
+  it('avisa na hora, durante toda a espera, e para junto com ela', async () => {
+    const api = simularApi({ 'GET /teste': () => [200, {}] })
+    render(<AvisoDoServidor />)
+    // Mesmo que a API tenha respondido há pouco.
+    await requisitar('GET', '/teste')
+    api.rotas['GET /teste'] = semResposta
+    const consulta = expect(requisitar('GET', '/teste')).rejects.toThrow(/Confira sua internet/)
+    for (let segundos = 0; segundos < 55; segundos += 5) {
+      await passar(segundos ? 5000 : 0)
+      expect(screen.getByText(SEM_RESPOSTA)).toBeInTheDocument()
+    }
+    await passar(5000)
+    await consulta
+    expect(screen.queryByText(SEM_RESPOSTA)).not.toBeInTheDocument()
+  })
+
+  it('some quando a consulta é cancelada', async () => {
+    simularApi({ 'GET /teste': semResposta })
+    render(<AvisoDoServidor />)
+    const controle = new AbortController()
+    void requisitar('GET', '/teste', { signal: controle.signal }).catch(() => {})
+    await passar(1000)
+    expect(screen.getByText(SEM_RESPOSTA)).toBeInTheDocument()
+    controle.abort()
+    await passar(0)
+    expect(screen.queryByText(SEM_RESPOSTA)).not.toBeInTheDocument()
+  })
+
+  it('uma tela interna explica a espera e mostra a falha em 1 minuto, sem recomeçar sozinha', async () => {
+    iniciarSessao(ANA)
+    window.location.hash = '#/contas'
+    const api = simularApi({ 'GET /api/contas': semResposta })
+    render(<App />)
+    await passar(1000)
+    expect(screen.getByText(SEM_RESPOSTA)).toBeInTheDocument()
+    await passar(59_000)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Confira sua internet/)
+    expect(screen.queryByText(SEM_RESPOSTA)).not.toBeInTheDocument()
+    await passar(60_000)
+    expect(api.enviados('GET /api/contas')).toHaveLength(12)
+  })
 })

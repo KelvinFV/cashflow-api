@@ -11,6 +11,14 @@ spring:
       # Quem espera um bloqueio também ocupa uma conexão do pool. Passou do limite, a resposta é 409.
       # Vale para cada bloqueio, não para a requisição inteira. As migrations têm o seu (beforeEachMigrate.sql).
       connection-init-sql: set lock_timeout = '2s'
+      # O banco da hospedagem (Neon) dorme e derruba as conexões depois de 5 minutos sem uso. O pool fecha antes as que
+      # sobram e não fica cutucando o banco, o que o manteria sempre acordado. Ao emprestar uma conexão parada, o Hikari
+      # confere se ela responde e troca as mortas, então elas não viram erro para o usuário. Tempos em milissegundos.
+      minimum-idle: 0
+      idle-timeout: 120000
+      keepalive-time: 0
+      # Na subida, insiste por até 1 minuto enquanto o banco acorda. Sem isto, a primeira falha derruba a aplicação.
+      initialization-fail-timeout: 60000
       data-source-properties:
         # O detalhe do erro traz o valor da linha (e-mail, nome da conta), que não pode ir para o log.
         logServerErrorDetail: false
@@ -19,6 +27,9 @@ spring:
         # migration com um comando que passe de 60 s vai precisar de um limite maior.
         socketTimeout: 60
         tcpKeepAlive: true
+  lifecycle:
+    # Ao receber o sinal de parada, termina os pedidos em andamento. A hospedagem mata o processo depois de 30 s.
+    timeout-per-shutdown-phase: 20s
   jpa:
     open-in-view: false
     hibernate:
@@ -48,11 +59,14 @@ spring:
 
 server:
   port: ${PORT:8080}
+  shutdown: graceful
   tomcat:
     threads:
       # O padrão é 200. Cada envio fica na memória (até 2 MB com as cópias), e 30 ao mesmo tempo cabem nos 512 MB do
       # servidor. São três por conexão do pool (10): além disso, os pedidos só esperariam pelo banco.
       max: 30
+    # Quanto esperar por mais dados em cada leitura (o padrão é 20 s). O prazo total é o prazo-do-corpo, abaixo.
+    connection-timeout: 10s
     # Quanto o Tomcat ainda lê e descarta de um envio já recusado. Com o padrão de 2 MB, a conexão caía antes de o
     # navegador receber o 413 ou o 401. Acima deste teto ela ainda cai, para ninguém prender uma thread à toa.
     max-swallow-size: 10MB
@@ -63,6 +77,53 @@ cashflow:
     validade: ${JWT_VALIDADE:1h}
   cors:
     origens: ${CORS_ORIGENS:https://kelvinfv.github.io,http://localhost:5173}
+  # Tentativas nas rotas sem token. Contam na memória, por instância. Cada valor pode mudar por variável de ambiente
+  # (ex.: CASHFLOW_LIMITES_LOGIN_PORIP_MAXIMO=200).
+  limites:
+    # O cabeçalho em que o proxy põe o IP do cliente. Vazio usa o endereço da conexão, que é o certo sem proxy. Só
+    # aceite um que o proxy sobrescreva: X-Forwarded-For pode ser forjado. No Render: CF-Connecting-IP.
+    cabecalho-do-ip: ${CABECALHO_DO_IP:}
+    login:
+      # Só senha errada conta. Dez dão folga para quem esqueceu, e o bloqueio só atinge aquele e-mail naquela origem.
+      por-email: { maximo: 10, janela: 15m }
+      # Conta também o login certo, porque cada um gasta um BCrypt. Uma sala ou empresa inteira sai pelo mesmo IP. Em
+      # IPv6, o /48 tem o triplo deste limite e do de cadastro.
+      por-ip: { maximo: 60, janela: 15m }
+      # Só senha errada, e só quando não dá para saber o IP do cliente. Com o IP, um teto global deixaria uma pessoa
+      # trancar o login de todos.
+      global: { maximo: 1000, janela: 15m }
+    cadastro:
+      por-ip: { maximo: 5, janela: 1h }
+      global: { maximo: 200, janela: 1h }
+    visitante:
+      # Dá para uma sala pequena, e uma rede sozinha não enche os 50 lugares da demo.
+      por-ip: { maximo: 10, janela: 1h }
+      # O /48 de um IPv6. Com o triplo, uma rede sozinha fecharia o teto global, que é de todos.
+      por-rede: { maximo: 15, janela: 1h }
+      # A janela é fixa: em 20 minutos, o tempo garantido de cada visita, podem entrar até 59 pessoas. São 50 lugares,
+      # então nesse ritmo as últimas são recusadas até o primeiro lugar ficar livre.
+      global: { maximo: 20, janela: 10m }
+    # Pedidos com token. Abrir o painel faz uns dez.
+    por-usuario: { maximo: 240, janela: 1m }
+  # Quantos BCrypt ao mesmo tempo, e quanto um login ou cadastro espera pela vez antes de receber 503.
+  senhas:
+    vagas: 2
+    espera: 2s
+  banco:
+    # Acima de cada limite, só leitura, login, exclusão e edição que não cresce. O primeiro vale para novos cadastros e
+    # para quem tem cadastro. O segundo, para entrar e gravar como visitante. A distância entre os dois é o que os
+    # visitantes ocupam no pior caso (veja VisitanteService), e ainda sobra folga em um banco de 1 GB.
+    limite-cadastro: ${BANCO_LIMITE_CADASTRO:300MB}
+    limite-visitante: ${BANCO_LIMITE_VISITANTE:900MB}
+  corpo:
+    # Para receber o corpo inteiro, de até 64 KB.
+    prazo: 10s
+    # Nas rotas de arquivo, depois de conferido o token. Dá para enviar 1 MB em uma conexão de 100 kbit/s.
+    prazo-do-arquivo: 90s
+    # Pedidos com corpo ao mesmo tempo, de um mesmo endereço. Sem isto, um só ocuparia as 30 threads com envios lentos.
+    por-origem: 10
+    # O mesmo, para o /48 de um IPv6.
+    por-rede: 15
 
 springdoc:
   override-with-generic-response: false

@@ -32,7 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
- * O único teste com o Tomcat de verdade e, por isso, com um contexto só dele. O MockMvc recebe as partes do
+ * Com o Tomcat de verdade, em um contexto que só o LimiteComTomcatTest também usa. O MockMvc recebe as partes do
  * multipart já prontas, então não mostra os limites de tamanho, o envio sem Content-Length nem o tratamento do caminho.
  */
 @SpringBootTest(webEnvironment = RANDOM_PORT, properties = "cashflow.cors.origens=" + TesteDeIntegracao.ORIGEM_PERMITIDA)

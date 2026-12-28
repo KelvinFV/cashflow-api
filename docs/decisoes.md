@@ -23,9 +23,11 @@ Os testes de integração usam o banco `cashflow_test` no PostgreSQL instalado n
 - **Motivo:** Docker e imagens ocupam muito disco. Ainda assim, os testes rodam no mesmo banco da aplicação, não em um substituto em memória.
 - **Custo:** é preciso instalar o PostgreSQL e criar o banco à mão. Os testes limpam as tabelas e se recusam a fazer isso em um banco com outro nome.
 
+No CI, o mesmo banco vem de um contêiner do PostgreSQL 17, criado pelo GitHub Actions.
+
 ## Perfil dev só pelo spring-boot:run
 
-O `pom.xml` ativa o perfil `dev` apenas no `spring-boot:run`. O jar sobe sem perfil e para logo no início se faltar `DB_URL`, `DB_USUARIO`, `DB_SENHA` ou `JWT_SEGREDO`, ou se o segredo tiver menos de 32 bytes.
+O `pom.xml` ativa o perfil `dev` apenas no `spring-boot:run`. O jar sobe sem perfil e para logo no início se faltar `DB_URL`, `DB_USUARIO`, `DB_SENHA` ou `JWT_SEGREDO`, ou se o segredo tiver menos de 32 bytes. Ele também recusa os segredos que estão no repositório, fora do perfil de cada um, e os perfis `dev` e `demo` juntos.
 
 - **Motivo:** desenvolver sem configurar nada e nunca usar em produção a senha ou o segredo de desenvolvimento por engano.
 - **Custo:** para rodar o jar na própria máquina, é preciso definir as variáveis.
@@ -35,7 +37,7 @@ O `pom.xml` ativa o perfil `dev` apenas no `spring-boot:run`. O jar sobe sem per
 A mesma aplicação emite e valida o token, com um segredo compartilhado. A validade padrão é de 1 hora.
 
 - **Motivo:** o Spring Security já assina e valida JWT, sem biblioteca extra. A API não guarda sessão.
-- **Custo:** não há refresh token nem como cancelar um token antes de ele expirar. Quem tiver o segredo consegue emitir tokens.
+- **Custo:** não há refresh token nem como cancelar um token antes de ele expirar, [menos o de visitante](#token-de-visitante-com-marca). Quem tiver o segredo consegue emitir tokens.
 
 ## Senha de até 72 bytes
 
@@ -140,10 +142,12 @@ Linhas que começam com "saldo" ou "total" podem ser transações, então não s
 
 A gravação bloqueia a conta no banco antes de procurar duplicatas. Outra importação na mesma conta espera e depois já encontra as transações gravadas. Lançamentos manuais não esperam.
 
-Antes disso, a API limita o trabalho em memória: uma importação por usuário (a segunda recebe 409) e quatro arquivos ao mesmo tempo no servidor, contando análises e prévias (o quinto recebe 503).
+Antes disso, a API limita o trabalho em memória: um arquivo por pessoa, dois por endereço e quatro no servidor, contando importações, análises e prévias. Quem já tem um arquivo em andamento recebe 409, e quem não encontra vaga recebe 503.
 
-- **Motivo:** o bloqueio garante que nada se repita. As vagas protegem a memória e as conexões, porque quem não consegue uma é recusado na hora, sem esperar pelo banco.
-- **Custo:** as vagas valem por instância. Com mais de uma, um usuário poderia ter duas importações simultâneas, mas o bloqueio da conta continuaria evitando a repetição.
+Há uma espera curta: se a pessoa tem uma análise ou prévia em andamento, o pedido novo aguarda até 5 segundos. A tela cancela a prévia antiga ao pedir outra, mas o servidor não fica sabendo e termina as duas. O limite por endereço impede que alguém com vários usuários ocupe todas as vagas.
+
+- **Motivo:** o bloqueio garante que nada se repita. As vagas protegem a memória e as conexões, porque quem não consegue uma é recusado sem ocupar o banco.
+- **Custo:** as vagas valem por instância, e até seis pedidos podem ficar esperando, cada um com uma das 30 threads. Com mais de uma instância, um usuário poderia ter duas importações simultâneas, mas o bloqueio da conta continuaria evitando a repetição.
 
 ## Busca de duplicatas com LATERAL
 
@@ -159,7 +163,8 @@ O servidor planejado tem 512 MB de memória. Por isso:
 - o arquivo vai até 1 MB e 5.000 linhas de dados;
 - o arquivo enviado fica só na memória, nunca em um arquivo temporário;
 - o Tomcat atende até 30 requisições ao mesmo tempo, em vez das 200 do padrão;
-- cada usuário tem até 50 perfis e 50.000 transações.
+- cada usuário tem até 50 perfis e 10.000 transações (um visitante, 5 e 650);
+- a JVM tem um teto de memória, [medido no Windows](#memória-medida-não-estimada).
 
 - **Motivo:** um CSV ocupa bem mais memória depois de separado em campos, e poucos envios simultâneos poderiam derrubar a API. O teto de transações protege o espaço do banco.
 - **Custo:** um extrato maior precisa ser dividido. O teto de transações não é exato: um lançamento manual durante uma importação pode passar dele em algumas unidades.
@@ -208,7 +213,7 @@ Copiar os orçamentos do mês anterior grava só as categorias que ainda não t�
 
 ## Limites por usuário, com a linha do usuário como bloqueio
 
-Cada usuário pode ter até 100 categorias, 200 regras, 50 perfis de importação, 5.000 orçamentos e 50 metas. Antes de contar e gravar, a API bloqueia a linha do usuário no banco. Outra criação do mesmo usuário espera a primeira terminar.
+Cada usuário pode ter até 50 contas, 100 categorias, 200 regras, 50 perfis de importação, 5.000 orçamentos e 50 metas. Para um visitante, são 20 contas, 5 perfis e 300 orçamentos. Antes de contar e gravar, a API bloqueia a linha do usuário no banco. Outra criação do mesmo usuário espera a primeira terminar.
 
 - **Motivo:** sem limites, um único usuário poderia encher o banco. Sem o bloqueio, duas criações simultâneas contariam os mesmos registros e passariam do limite. A linha do usuário sempre existe, mesmo quando ele ainda não tem nenhum registro.
 - **Custo:** as criações de um mesmo usuário acontecem uma de cada vez. O bloqueio do usuário precisa vir sempre antes do das categorias, para não haver deadlock. O limite de transações não usa esse bloqueio e, por isso, [não é exato](#limites-pensados-para-512-mb).
@@ -239,7 +244,7 @@ Na API, a edição substitui a descrição e a categoria. Com dados antigos, ela
 As listagens de contas, categorias, regras, perfis de importação e metas devolvem tudo o que o usuário tem. A de orçamentos devolve um mês por vez, com no máximo um por categoria. A de transações é paginada.
 
 - **Motivo:** uma pessoa costuma ter poucos itens desses, e a resposta fica mais simples. Transações se acumulam com o tempo.
-- **Custo:** não há limite de contas por usuário, então essa resposta cresce com elas. As outras têm o tamanho contido pelos [limites por usuário](#limites-por-usuário-com-a-linha-do-usuário-como-bloqueio).
+- **Custo:** a resposta traz sempre a lista inteira. O tamanho dela é contido pelos [limites por usuário](#limites-por-usuário-com-a-linha-do-usuário-como-bloqueio).
 
 ## Limite de 64 KB no corpo das requisições
 
@@ -249,6 +254,97 @@ A exceção são as três rotas que recebem CSV. O corpo delas só é lido depoi
 
 - **Motivo:** as rotas de cadastro e login são públicas. Sem o limite, qualquer pessoa poderia mandar corpos enormes e ocupar a memória.
 - **Custo:** até 64 KB de cada requisição ficam em memória. Uma rota nova que receba arquivo precisa entrar também na lista de `EnvioDeArquivo`.
+
+## Prazo para o corpo do pedido chegar
+
+O corpo de um pedido precisa chegar inteiro em 10 segundos, ou em 90 nas rotas que recebem arquivo. Cada endereço pode ter até 10 pedidos com corpo ao mesmo tempo, e o seguinte recebe 503.
+
+- **Motivo:** o limite do Tomcat vale para cada leitura. Quem mandasse um byte por segundo prenderia uma das 30 threads por horas. O teto por endereço impede que uma pessoa sozinha ocupe todas.
+- **Custo:** 1 MB em 90 segundos exige uma conexão de uns 100 kbit/s, e uma mais lenta não consegue importar um arquivo desse tamanho. Contra muitos endereços juntos, a API não tem defesa: isso caberia ao proxy. Sem um IP confiável, o teto por endereço não vale.
+
+## Demo com uma cópia por visitante
+
+`POST /api/auth/visitante` cria um usuário novo, com um ano de dados fictícios gerados por código. A rota só existe com o perfil `demo`. A cópia é apagada quando a pessoa sai. Se ela só fechar a aba, os dados vencem junto com o token e são apagados na limpeza seguinte: às 3h, quando o servidor sobe ou quando entra outro visitante.
+
+- **Motivo:** em uma conta compartilhada, um visitante veria e estragaria os dados do outro. Com um usuário por visita, o isolamento que já existia protege a demo. O servidor grátis dorme e pode perder o horário das 3h, por isso há mais de um momento de limpeza.
+- **Custo:** cada visita grava cerca de 500 transações, e os visitantes precisam de tetos menores para caber no banco. Quem sai sem clicar em **Sair** deixa os dados gravados até a próxima limpeza.
+
+## Demo cheia: sai o visitante mais antigo
+
+Cabem 50 visitantes, número que vem da [medição do espaço no banco](#guarda-de-espaço-no-banco-com-dois-limites). Com a demo cheia, quem chega toma o lugar do mais antigo que já tenha pelo menos 20 minutos. Se todos forem mais novos, a resposta é 503.
+
+- **Motivo:** se a demo só recusasse, alguém com vários endereços poderia fechá-la para todos por uma hora. Os 20 minutos garantem tempo para conhecer o app, e o limite de 20 entradas a cada 10 minutos, no total, impede expulsar os outros em massa.
+- **Custo:** com a demo cheia, uma visita pode terminar antes de 1 hora. A tela volta para a entrada, com a opção de começar outra visita.
+
+## Token de visitante com marca
+
+O token de um visitante leva a marca `visitante`. Só quando ela existe, a API confere no banco, a cada pedido, se o visitante ainda está lá. Se foi apagado, a resposta é 401.
+
+- **Motivo:** um visitante pode ser apagado com o token ainda válido, ao sair ou ao perder o lugar. Quem tem cadastro não é apagado pelo app, então não paga essa consulta.
+- **Custo:** uma consulta a mais em cada pedido de visitante. Se um dia o app permitir excluir o próprio cadastro, essa conferência terá de valer para todos.
+
+## Limites de tentativas em memória
+
+Login, cadastro, visita e pedidos com token têm limites, e quem passa recebe 429 com `Retry-After`. Os valores e os motivos estão em [application.yml](../backend/src/main/resources/application.yml). Senhas erradas são contadas pelo par e-mail e origem, nunca só pelo e-mail.
+
+- **Motivo:** é uma instância só, e a memória dispensa outro serviço e não ocupa o banco. Contar só pelo e-mail deixaria qualquer pessoa trancar o login de outra, errando a senha de propósito.
+- **Custo:** as contagens voltam a zero quando o servidor reinicia ou dorme, e valem por instância. Cada contador guarda até 5.000 chaves e esquece a mais antiga quando passa disso.
+
+## O IP de quem acessa vem do cabeçalho da Cloudflare
+
+Atrás de um proxy, a conexão chega com o endereço dele. A API só lê o IP do cabeçalho indicado em `CABECALHO_DO_IP`. No Render, o plano é usar `CF-Connecting-IP`.
+
+- **Motivo:** o `X-Forwarded-For` pode trazer um valor forjado por quem acessa. O `CF-Connecting-IP` seria sobrescrito pela Cloudflare, que fica na frente do Render.
+- **Custo:** isso se baseia em relatos de usuários, e não na documentação do Render. Por isso é preciso conferir depois de publicar, com os [testes do deploy](deploy.md#62-testar-o-limite-de-tentativas). Se o cabeçalho faltar ou vier inválido, valem só os tetos globais, para uma pessoa não bloquear as outras.
+
+## Vagas para o BCrypt
+
+Só dois cálculos de BCrypt rodam ao mesmo tempo. Quem espera mais de 2 segundos pela vez recebe 503.
+
+- **Motivo:** o BCrypt gasta muita CPU de propósito, e o servidor grátis tem pouca. Uma enxurrada de logins não deve parar o resto da API.
+- **Custo:** com muita gente entrando junto, alguns precisam tentar de novo. A entrada de visitante não usa senha e não passa por aqui.
+
+## Guarda de espaço no banco, com dois limites
+
+Perto do fim do espaço, a API responde 503 ao que faria os dados crescerem. Leitura, login, exclusão e edições que não aumentam o texto continuam. São dois limites, comparados com o tamanho do banco inteiro:
+
+- `BANCO_LIMITE_CADASTRO`, de 300 MB: param os cadastros novos e as gravações de quem já tem um;
+- `BANCO_LIMITE_VISITANTE`, de 900 MB: param também as visitas novas e as gravações de visitantes.
+
+A medida é reaproveitada por até 30 segundos, menos na importação, que mede sempre na hora.
+
+- **Motivo:** o banco planejado tem 1 GB. Qualquer um pode criar cadastros, e eles não vencem. Com um limite só, esse abuso encheria o banco e derrubaria a demo. Já os visitantes vencem e têm um pior caso medido, que cabe entre um limite e o outro.
+- **Custo:** o caminho contrário não tem proteção: se os visitantes fizerem o banco passar de 300 MB, quem tem cadastro também deixa de gravar. Além disso, excluir linhas não reduz o tamanho medido, porque o PostgreSQL só libera o espaço para reuso. Depois de uma limpeza grande, é preciso rodar `VACUUM FULL` à mão ou aumentar o limite.
+
+O pior caso foi medido no PostgreSQL local, com todos os tetos de cada visitante cheios. Com 100 visitantes e o autovacuum padrão, o banco passou de 1,1 GB. Com 50, a V6 e os cadastros já em 300 MB, ele estabilizou em 789 MB. **No Neon, isso não foi conferido.** Ao mudar um teto de visitante ou um dos limites, é preciso refazer a conta.
+
+## Autovacuum mais frequente nas transações
+
+A migration V6 faz o autovacuum começar a cada mil linhas mortas em `transacoes`, sem pausas. No padrão, ele espera mudar 20% da tabela e trabalha devagar.
+
+- **Motivo:** visitantes entram e saem o tempo todo, e o espaço das linhas apagadas só é reaproveitado depois do autovacuum. Com o padrão, na medição do pior caso, o banco não parava de crescer.
+- **Custo:** a limpeza roda mais vezes e com mais força, e disputa o processador e o disco com os pedidos. O autovacuum permite reusar o espaço, mas em geral não reduz o tamanho do banco.
+
+## Memória medida, não estimada
+
+A imagem Docker usa `-Xmx200m`, o coletor serial e só o compilador C1. No Windows, com 600 envios de 1 MB, 30 ao mesmo tempo, o processo inteiro chegou a 415 MB.
+
+- **Motivo:** o servidor planejado tem 512 MB, e a JVM usa memória além do heap. Só `-Xmx` não garante que o processo caiba.
+- **Custo:** sem o compilador C2, cálculos longos ficam mais lentos. **Falta confirmar no contêiner:** a medida é do Windows, e o CI só vai conferir a imagem com uso leve.
+
+## Cadastro repetido responde 409
+
+O cadastro diz que o e-mail já existe. Isso revela a quem pergunta se um e-mail tem conta. O login não revela: a mensagem é a mesma, e o BCrypt é sempre calculado.
+
+- **Motivo:** risco aceito. Esconder isso exigiria confirmar o cadastro por e-mail, que o app não envia. O limite de cadastros por IP dificulta testar muitos endereços.
+- **Custo:** alguém pode descobrir se um e-mail específico tem cadastro.
+
+## CSP em uma meta tag
+
+O build inclui uma política de segurança de conteúdo (CSP) no `index.html`. Ela só permite scripts, estilos e imagens do próprio site, e conexões com ele e com a API.
+
+- **Motivo:** o GitHub Pages não deixa definir cabeçalhos. A meta tag reduz o estrago de um XSS, que é o maior risco para o token no `sessionStorage`.
+- **Custo:** uma meta tag não aceita `frame-ancestors`, então outro site ainda pode mostrar o CashFlow dentro de um iframe. A política também não existe em desenvolvimento, só no build.
 
 ## Token em sessionStorage
 

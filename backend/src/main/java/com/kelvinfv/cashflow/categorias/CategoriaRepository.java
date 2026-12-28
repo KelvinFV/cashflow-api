@@ -28,6 +28,11 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
             value = "select id from categorias where usuario_id = :usuarioId order by id for key share")
     List<Long> protegerCategorias(@Param("usuarioId") Long usuarioId);
 
+    /** O mesmo bloqueio, em uma só. */
+    @Query(nativeQuery = true,
+            value = "select id from categorias where id = :id and usuario_id = :usuarioId for key share")
+    Optional<Long> protegerCategoria(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
+
     @Modifying
     @Query(nativeQuery = true, value = """
             update transacoes set categoria_id = null, categoria_manual = false

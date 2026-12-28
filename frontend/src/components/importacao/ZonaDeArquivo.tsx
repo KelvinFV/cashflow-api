@@ -2,13 +2,14 @@ import { useState, type DragEvent } from 'react'
 import { Campo } from '../Campo'
 
 interface Props {
+  dica: string
   nome?: string
   lendo: boolean
   erro?: string
   onEscolher: (arquivos: File[]) => void
 }
 
-export function ZonaDeArquivo({ nome, lendo, erro, onEscolher }: Props) {
+export function ZonaDeArquivo({ dica, nome, lendo, erro, onEscolher }: Props) {
   const [arrastando, setArrastando] = useState(false)
 
   function soltar(evento: DragEvent) {
@@ -20,7 +21,7 @@ export function ZonaDeArquivo({ nome, lendo, erro, onEscolher }: Props) {
   return (
     <Campo
       rotulo="Arquivo do extrato"
-      dica="Procure no site ou no aplicativo do banco a opção de exportar o extrato em CSV. O máximo é 1 MB."
+      dica={dica}
       erro={erro}
     >
       {(atributos) => (

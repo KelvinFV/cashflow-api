@@ -76,6 +76,18 @@ class AuthServiceTest {
         recusa("qualquer-senha");
     }
 
+    /** O visitante gasta o mesmo tempo que um e-mail inexistente, e nem uma senha que conferisse abriria a conta. */
+    @Test
+    void deveTratarOVisitanteComoEmailInexistente() {
+        Usuario visitante = Usuario.visitante(RelogioAjustavel.INICIO);
+        when(usuarios.buscarPorEmail(EMAIL)).thenReturn(Optional.of(visitante));
+        when(encoder.matches(anyString(), anyString())).thenReturn(true);
+
+        recusa("!");
+
+        verify(encoder, times(1)).matches("!", HASH_FICTICIO);
+    }
+
     @Test
     void deveRecusarSenhaAcimaDe72BytesSemCompararComOHashDoUsuario() {
         String longa = "é".repeat(36) + "a";

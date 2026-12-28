@@ -1,0 +1,7 @@
+# Só entra o que a compilação usa. Assim nenhum .env vai parar na imagem.
+*
+!.mvn
+!mvnw
+!pom.xml
+!src
+src/test

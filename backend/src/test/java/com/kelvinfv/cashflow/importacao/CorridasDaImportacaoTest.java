@@ -13,6 +13,7 @@ import com.kelvinfv.cashflow.categorias.RegraService;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.contas.ContaRepository;
 import com.kelvinfv.cashflow.contas.ContaService;
+import com.kelvinfv.cashflow.limites.Origem;
 import com.kelvinfv.cashflow.transacoes.NovaTransacaoRequest;
 import com.kelvinfv.cashflow.transacoes.TransacaoService;
 import java.util.List;
@@ -221,7 +222,8 @@ class CorridasDaImportacaoTest extends TesteComTransacoes {
     }
 
     private void importar(byte[] arquivo) {
-        assertThat(importacoes.importar(() -> arquivo, new ImportacaoRequest(conta, LAYOUT, List.of()), ana.getId())
+        assertThat(importacoes.importar(() -> arquivo, new ImportacaoRequest(conta, LAYOUT, List.of()), ana.getId(),
+                new Origem("203.0.113.1", false))
                 .gravadas()).isEqualTo(1);
     }
 

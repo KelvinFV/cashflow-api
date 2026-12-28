@@ -1,14 +1,19 @@
 # CashFlow
 
+[![CI](https://github.com/KelvinFV/cashflow-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KelvinFV/cashflow-api/actions/workflows/ci.yml)
+
 App de finanças pessoais que importa o extrato do banco em CSV, separa os gastos por categoria e mostra em um painel para onde foi o dinheiro. Também tem orçamentos por mês e metas. A API é em Spring Boot e o frontend, em React.
 
-<!-- TODO: link da demo -->
-<!-- TODO: aviso de que o servidor grátis leva até 1 minuto para acordar (quando houver deploy) -->
-<!-- TODO: captura do painel em docs/imagens/ -->
+<!-- TODO: quando a demo estiver no ar, apague " (publicação em andamento: o link ainda não funciona)" da linha abaixo, e este comentário. -->
+**Demo:** https://kelvinfv.github.io/cashflow-api/ (publicação em andamento: o link ainda não funciona)
+
+Clique em **Entrar como visitante**: não precisa de cadastro. O servidor é gratuito e dorme sem uso, então a primeira entrada pode levar cerca de 1 minuto.
+
+![Painel de dezembro de 2026 com receitas, despesas e saldo do mês, gráfico de gastos por categoria e lista dos lugares com maior gasto](docs/imagens/painel.jpg)
 
 ## Funcionalidades
 
-- Criar um cadastro e entrar com e-mail e senha. Cada pessoa só vê os próprios dados.
+- Entrar como visitante, com um ano de dados fictícios, ou criar um cadastro e entrar com e-mail e senha. Cada pessoa só vê os próprios dados.
 - Ver no painel as receitas, as despesas e o saldo de um mês, os gastos por categoria, os cinco lugares com maior gasto e a evolução em 12 meses.
 - Comparar as despesas do mês com a média de até três meses anteriores.
 - Definir um orçamento por categoria e mês, com aviso a partir de 80% do limite, e copiar os do mês anterior.
@@ -24,49 +29,44 @@ App de finanças pessoais que importa o extrato do banco em CSV, separa os gasto
 - Ao trocar a categoria de uma transação, criar na hora uma regra para as próximas parecidas.
 - Reaplicar as regras às transações antigas, sem mexer nas categorias escolhidas à mão.
 
-Para desenvolvedores, a API tem documentação interativa com Swagger e devolve os erros em português, no formato `application/problem+json`:
+### Telas
 
-| Método | Rota | Precisa de token |
-| --- | --- | --- |
-| POST | `/api/auth/cadastro` | Não |
-| POST | `/api/auth/login` | Não |
-| GET | `/api/auth/eu` | Sim |
-| GET, POST | `/api/contas` | Sim |
-| GET, PUT, DELETE | `/api/contas/{id}` | Sim |
-| GET, POST | `/api/categorias` | Sim |
-| GET, PUT, DELETE | `/api/categorias/{id}` | Sim |
-| GET, POST | `/api/regras` | Sim |
-| GET, PUT, DELETE | `/api/regras/{id}` | Sim |
-| POST | `/api/regras/reaplicar` | Sim |
-| GET, POST | `/api/transacoes` | Sim |
-| GET, PUT, DELETE | `/api/transacoes/{id}` | Sim |
-| POST | `/api/importacoes/analise` | Sim |
-| POST | `/api/importacoes/previa` | Sim |
-| POST | `/api/importacoes` | Sim |
-| GET, POST | `/api/importacoes/perfis` | Sim |
-| GET, PUT, DELETE | `/api/importacoes/perfis/{id}` | Sim |
-| GET, POST | `/api/orcamentos` | Sim |
-| PUT, DELETE | `/api/orcamentos/{id}` | Sim |
-| POST | `/api/orcamentos/copiar` | Sim |
-| GET, POST | `/api/metas` | Sim |
-| GET, PUT, DELETE | `/api/metas/{id}` | Sim |
-| GET | `/api/relatorios/resumo` | Sim |
-| GET | `/api/relatorios/gastos-por-categoria` | Sim |
-| GET | `/api/relatorios/evolucao` | Sim |
-| GET | `/api/relatorios/maiores-estabelecimentos` | Sim |
+Todas com dados fictícios.
 
-As três rotas que recebem arquivo usam `multipart/form-data`, com a parte `arquivo` e a parte `dados`, em JSON (opcional na análise). A análise sugere as colunas, a prévia confere sem gravar e a última grava.
+**Evolução em 12 meses e orçamentos do mês**
 
-Os relatórios e a lista de orçamentos exigem o mês na URL, como em `?mes=2026-11`. A rota de maiores estabelecimentos aceita também `limite`, de 1 a 20 (o padrão é 5).
+![Gráfico de barras com receitas e despesas de janeiro a dezembro de 2026, ao lado dos orçamentos do mês nas situações OK, Atenção e Estourado](docs/imagens/evolucao-e-orcamentos.jpg)
 
-<!-- TODO: capturas das telas em docs/imagens/ -->
+**Transações**
+
+![Lista de transações com filtros por descrição, período, conta e categoria](docs/imagens/transacoes.jpg)
+
+**Prévia da importação de um CSV**
+
+![Prévia da importação com 32 linhas: 31 novas, nenhuma duplicada e 1 com erro](docs/imagens/importacao.jpg)
+
+**No celular, com o tema escuro**
+
+<img src="docs/imagens/celular.jpg" alt="Painel em uma tela de celular, no tema escuro, com o menu na parte de baixo" width="300">
+
+## Modo demo
+
+- Cada visitante recebe uma cópia própria dos dados: 12 meses de transações, duas contas, regras, orçamentos e metas. Ninguém vê nem altera a cópia de outra pessoa.
+- Ao clicar em **Sair**, a cópia é apagada.
+- A visita vence em 1 hora. Depois disso, ninguém acessa mais os dados, e a próxima limpeza os apaga. Ela roda às 3h (horário de Brasília), quando o servidor sobe e quando entra outro visitante.
+- Cabem 50 visitantes ao mesmo tempo. Com a demo cheia, quem chega toma o lugar da visita mais antiga que já tenha pelo menos 20 minutos.
+- **Não importe um extrato real na demo.** A tela de importação oferece arquivos de exemplo.
+
+Quem cria um cadastro, em vez de visitar, tem os dados guardados sem prazo.
+
+Para testar na sua máquina, veja [Testar o modo demo](#7-testar-o-modo-demo).
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
     subgraph front["Frontend React"]
-        telas["cadastro, login, transações, importação CSV, contas, categorias, regras"]
+        telas["visita, cadastro, login, transações, importação CSV, contas, categorias, regras"]
         planejamento["orçamentos, metas"]
         painel["painel com gráficos"]
     end
@@ -78,6 +78,8 @@ flowchart LR
 
     subgraph api["API Spring Boot"]
         auth["auth: cadastro, login, JWT"]
+        demo["demo: visitantes e limpeza"]
+        limites["limites: tentativas e espaço do banco"]
         contas["contas"]
         categorias["categorias: categorias e regras"]
         transacoes["transacoes"]
@@ -88,6 +90,8 @@ flowchart LR
     end
 
     auth --> banco[("PostgreSQL + Flyway")]
+    demo --> banco
+    limites --> banco
     contas --> banco
     categorias --> banco
     transacoes --> banco
@@ -100,6 +104,9 @@ flowchart LR
 ## Decisões técnicas
 
 - Dados de outro usuário respondem 404, como se não existissem, e o banco impede ligar dados de usuários diferentes.
+- Demo com uma cópia dos dados por visitante, em vez de uma conta compartilhada.
+- Limite de tentativas em login, cadastro e visita, contado na memória.
+- Gravações recusadas antes de o banco encher. Consultar e excluir continuam funcionando.
 - Dinheiro em centavos, em número inteiro.
 - Relatórios somados em SQL, no banco, com tempo máximo de 5 segundos por consulta.
 - Gráficos baixados só no painel, com os mesmos números em texto ou tabela.
@@ -205,10 +212,13 @@ Limites da importação:
 | --- | --- | --- |
 | Tamanho do arquivo | 1 MB | 413 |
 | Linhas de dados por arquivo | 5.000 | 400 |
-| Importações ao mesmo tempo, por usuário | 1 | 409 |
+| Arquivos em processamento ao mesmo tempo, por usuário | 1 | 409 |
+| Arquivos em processamento ao mesmo tempo, por IP | 2 | 503 |
 | Arquivos em processamento ao mesmo tempo, no servidor | 4 | 503 |
-| Perfis por usuário | 50 | 409 |
-| Transações por usuário, somando as lançadas à mão | 50.000 | 409 |
+| Perfis por usuário | 50 (visitante: 5) | 409 |
+| Transações por usuário, somando as lançadas à mão | 10.000 (visitante: 650) | 409 |
+
+Análise, prévia e importação contam como processamento. Se já houver uma análise ou prévia sua em andamento, o pedido novo espera até 5 segundos antes do 409.
 
 ### 6. Testar o painel, um orçamento e uma meta
 
@@ -224,14 +234,58 @@ Limites por usuário:
 
 | Limite | Valor | Resposta da API |
 | --- | --- | --- |
+| Contas | 50 (visitante: 20) | 409 |
 | Categorias | 100 | 409 |
 | Regras | 200 | 409 |
-| Orçamentos, somando todos os meses | 5.000 | 409 |
+| Orçamentos, somando todos os meses | 5.000 (visitante: 300) | 409 |
 | Metas | 50 | 409 |
 
-### 7. Alternativa para desenvolvedores: Swagger
+### 7. Testar o modo demo
 
-1. Abra http://localhost:8080/swagger-ui.html.
+Pare o backend e o frontend, se estiverem rodando (`Ctrl+C` em cada terminal). O perfil `demo` entra no lugar do `dev`: os dois juntos são recusados.
+
+Backend no Windows (PowerShell). O segredo é sorteado a cada vez:
+
+```powershell
+cd backend
+$env:DB_URL = 'jdbc:postgresql://localhost:5432/cashflow'
+$env:DB_USUARIO = 'cashflow'; $env:DB_SENHA = 'cashflow_local'
+$env:JWT_SEGREDO = "$(New-Guid)$(New-Guid)"
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"
+```
+
+Backend no Linux/macOS:
+
+```sh
+cd backend
+export DB_URL='jdbc:postgresql://localhost:5432/cashflow'
+export DB_USUARIO='cashflow' DB_SENHA='cashflow_local'
+export JWT_SEGREDO="$(openssl rand -base64 48)"
+sh mvnw spring-boot:run -Dspring-boot.run.profiles=demo
+```
+
+O log avisa que falta `CABECALHO_DO_IP`. Na sua máquina, isso é o esperado.
+
+Frontend, em um segundo terminal na pasta do projeto. Windows (PowerShell):
+
+```powershell
+cd frontend
+$env:VITE_DEMO = 'true'
+npm run dev
+```
+
+Linux/macOS:
+
+```sh
+cd frontend
+VITE_DEMO=true npm run dev
+```
+
+Abra http://localhost:5173 e clique em **Entrar como visitante**. As variáveis valem só nesses terminais: para voltar ao modo normal, feche os dois e abra outros.
+
+### 8. Alternativa para desenvolvedores: Swagger
+
+1. Com o backend rodando na sua máquina, abra http://localhost:8080/swagger-ui.html.
 2. Execute `POST /api/auth/cadastro` ou `POST /api/auth/login`.
 3. Copie o valor de `token` da resposta.
 4. Clique em **Authorize**, cole o token e confirme.
@@ -274,6 +328,12 @@ Backend:
 | `JWT_VALIDADE` | Duração do token | `1h` | `1h` |
 | `CORS_ORIGENS` | Origens aceitas, separadas por vírgula | `https://kelvinfv.github.io,http://localhost:5173` | O mesmo |
 | `PORT` | Porta HTTP | `8080` | `8080` |
+| `SPRING_PROFILES_ACTIVE` | `demo` liga a entrada como visitante | Desligada | Não use com `demo` |
+| `CABECALHO_DO_IP` | Cabeçalho em que o proxy põe o IP de quem acessa. Vazio: usa o endereço da conexão | Vazio | Vazio |
+| `BANCO_LIMITE_CADASTRO` | Tamanho do banco a partir do qual a API recusa novos cadastros e gravações de quem já tem um | `300MB` | `300MB` |
+| `BANCO_LIMITE_VISITANTE` | Tamanho do banco a partir do qual a API recusa novas visitas e gravações de visitantes | `900MB` | `900MB` |
+
+O `JWT_VALIDADE` também define quanto dura uma visita. Só preencha `CABECALHO_DO_IP` atrás de um proxy que sempre sobrescreva esse cabeçalho. Nunca use `X-Forwarded-For`, que pode ser forjado.
 
 Os testes usam `DB_URL_TESTE` no lugar de `DB_URL`, com padrão `jdbc:postgresql://localhost:5432/cashflow_test`. `DB_USUARIO` e `DB_SENHA` também valem para eles.
 
@@ -282,14 +342,67 @@ Frontend:
 | Variável | Para que serve | `npm run build` | `npm run dev` |
 | --- | --- | --- | --- |
 | `VITE_API_URL` | Endereço da API, sem barra no fim | Obrigatória, com `https://` | `http://localhost:8080` |
+| `VITE_DEMO` | `true` mostra **Entrar como visitante** | Desligada | Desligada |
 
-O valor fica gravado no build. Para mudá-lo na sua máquina, copie `frontend/.env.example` para `frontend/.env.local`.
+Os valores ficam gravados no build. Para mudá-los na sua máquina, copie `frontend/.env.example` para `frontend/.env.local`.
+
+## Rotas da API
+
+Os erros vêm em português, no formato `application/problem+json`. O [Swagger](#8-alternativa-para-desenvolvedores-swagger) mostra os campos de cada rota.
+
+| Método | Rota | Precisa de token |
+| --- | --- | --- |
+| GET | `/api/saude` | Não |
+| POST | `/api/auth/cadastro` | Não |
+| POST | `/api/auth/login` | Não |
+| POST | `/api/auth/visitante` (só no modo demo) | Não |
+| DELETE | `/api/auth/visitante` (só no modo demo) | Sim, de visitante |
+| GET | `/api/auth/eu` | Sim |
+| GET, POST | `/api/contas` | Sim |
+| GET, PUT, DELETE | `/api/contas/{id}` | Sim |
+| GET, POST | `/api/categorias` | Sim |
+| GET, PUT, DELETE | `/api/categorias/{id}` | Sim |
+| GET, POST | `/api/regras` | Sim |
+| GET, PUT, DELETE | `/api/regras/{id}` | Sim |
+| POST | `/api/regras/reaplicar` | Sim |
+| GET, POST | `/api/transacoes` | Sim |
+| GET, PUT, DELETE | `/api/transacoes/{id}` | Sim |
+| POST | `/api/importacoes/analise` | Sim |
+| POST | `/api/importacoes/previa` | Sim |
+| POST | `/api/importacoes` | Sim |
+| GET, POST | `/api/importacoes/perfis` | Sim |
+| GET, PUT, DELETE | `/api/importacoes/perfis/{id}` | Sim |
+| GET, POST | `/api/orcamentos` | Sim |
+| PUT, DELETE | `/api/orcamentos/{id}` | Sim |
+| POST | `/api/orcamentos/copiar` | Sim |
+| GET, POST | `/api/metas` | Sim |
+| GET, PUT, DELETE | `/api/metas/{id}` | Sim |
+| GET | `/api/relatorios/resumo` | Sim |
+| GET | `/api/relatorios/gastos-por-categoria` | Sim |
+| GET | `/api/relatorios/evolucao` | Sim |
+| GET | `/api/relatorios/maiores-estabelecimentos` | Sim |
+
+As três rotas que recebem arquivo usam `multipart/form-data`, com a parte `arquivo` e a parte `dados`, em JSON (opcional na análise). A análise sugere as colunas, a prévia confere sem gravar e a última grava.
+
+Os relatórios e a lista de orçamentos exigem o mês na URL, como em `?mes=2026-11`. A rota de maiores estabelecimentos aceita também `limite`, de 1 a 20 (o padrão é 5).
+
+### Limites de acesso
+
+Quem passa de um destes limites recebe 429, com o tempo de espera em segundos no cabeçalho `Retry-After`:
+
+| O que é contado | Máximo |
+| --- | --- |
+| Senhas erradas, por e-mail e IP | 10 em 15 minutos |
+| Logins, certos ou errados, por IP | 60 em 15 minutos |
+| Cadastros | 5 por hora por IP e 200 por hora no total |
+| Visitas à demo | 10 por hora por IP e 20 a cada 10 minutos no total |
+| Pedidos com token, por usuário | 240 por minuto |
+
+Em IPv6, a contagem é por rede /64, e a rede /48 tem um limite próprio, com o triplo do valor em login e cadastro e 15 por hora nas visitas. Se a API não conseguir identificar o IP de quem acessa, valem só os totais; no login, são 1.000 senhas erradas em 15 minutos.
 
 ## Testes
 
-<!-- TODO: selo do CI -->
-
-São 1161 testes no backend e 615 no frontend.
+São 1320 testes no backend e 874 no frontend. O GitHub Actions está configurado para rodar todos a cada push na `main` e a cada pull request, e também para montar a imagem Docker e testá-la com 512 MB de memória.
 
 ### Backend
 
@@ -324,7 +437,13 @@ O `build:local` usa a API deste computador e precisa de `VITE_API_URL=http://loc
 
 ## Limitações
 
-- Sem limite de tentativas de login.
+- As contagens de tentativas ficam na memória. Quando o servidor reinicia ou dorme, elas voltam a zero.
+- Enviar dados bem devagar para prender o servidor é contido só em parte. Cada pedido tem 10 segundos para chegar inteiro (90, se for um arquivo), e cada IP pode ter 10 pedidos com corpo ao mesmo tempo. A API atende 30 no total, então envios lentos de vários endereços juntos ainda podem deixá-la lenta ou sem resposta.
+- O espaço do banco tem dois limites, para que o abuso de cadastros não derrube a demo. Com 300 MB no total, a API recusa novos cadastros e gravações de quem já tem um. Com 900 MB, recusa também visitas novas e gravações de visitantes. A resposta é 503, e consultar, entrar com um cadastro e excluir continuam funcionando.
+- O tamanho medido é o do banco inteiro. Por isso, muitos dados de visitantes também podem suspender as gravações de quem tem cadastro.
+- Excluir dados não reduz o tamanho medido, porque o PostgreSQL guarda o espaço para reusar. Para voltar a gravar, é preciso rodar `VACUUM FULL` no banco ou aumentar o limite.
+- O cadastro avisa quando o e-mail já existe, o que revela quem tem conta.
+- Quem tem cadastro não consegue excluir a própria conta de usuário pelo app.
 - Sem recuperação de senha.
 - Sem refresh token: quando o token expira, é preciso entrar de novo.
 - Swagger público, sem login.
@@ -350,18 +469,12 @@ Na importação de CSV:
 - Sair da tela no meio perde o andamento: é preciso escolher o arquivo de novo.
 - O controle de importações simultâneas fica na memória, então vale para cada instância da API.
 
-## Próximas etapas
-
-Nada desta lista existe ainda:
-
-- Modo demo.
-- CI e deploy.
-
 ## Deploy
 
-Planejado: banco no Neon, API no Render e frontend no GitHub Pages. A API vai precisar das variáveis marcadas como obrigatórias em [Variáveis de ambiente](#variáveis-de-ambiente), com `DB_URL` apontando para a conexão direta do banco ([motivo](docs/decisoes.md#espera-máxima-de-2-segundos-por-bloqueio-no-banco)). O build do frontend vai precisar de `VITE_API_URL`.
+Banco no Neon, API no Render (com o [Dockerfile](backend/Dockerfile)) e frontend no GitHub Pages. O passo a passo, com as variáveis e os testes de conferência, está em [docs/deploy.md](docs/deploy.md).
 
-<!-- TODO: passo a passo do deploy -->
+<!-- TODO: apague ou atualize este parágrafo depois do primeiro deploy. -->
+**Ainda não verificado:** a imagem Docker nunca foi montada, o CI nunca rodou, e nada foi testado no Linux, no Neon nem no Render. Até aqui, os testes rodaram só no Windows.
 
 ## Licença
 

@@ -3,6 +3,7 @@ package com.kelvinfv.cashflow.importacao;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kelvinfv.cashflow.apoio.TesteComTransacoes;
+import com.kelvinfv.cashflow.limites.Origem;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,8 @@ class ImportacaoTest extends TesteComTransacoes {
 
     private static final Layout AURORA = new Layout(Separador.PONTO_E_VIRGULA, SeparadorDecimal.VIRGULA, true, 0, 1,
             null, 2, 3, false);
+
+    private static final Origem ORIGEM = new Origem("203.0.113.1", false);
 
     @Autowired
     private ImportacaoService importacoes;
@@ -67,7 +70,7 @@ class ImportacaoTest extends TesteComTransacoes {
         byte[] aurora = exemplo("banco-aurora.csv");
         ImportacaoRequest pedido = new ImportacaoRequest(conta, AURORA, List.of());
 
-        MockHttpServletResponse segunda = disputar(() -> importacoes.importar(() -> aurora, pedido, ana.getId()),
+        MockHttpServletResponse segunda = disputar(() -> importacoes.importar(() -> aurora, pedido, ana.getId(), ORIGEM),
                 () -> enviar(IMPORTACOES, aurora, tokenAna));
 
         importou(segunda, 0, 31, 1);

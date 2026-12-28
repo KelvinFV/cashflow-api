@@ -65,6 +65,11 @@ button[aria-disabled='true'] {
   cursor: not-allowed;
 }
 
+a[aria-disabled='true'] {
+  color: var(--tinta-suave);
+  cursor: not-allowed;
+}
+
 .acoes {
   display: flex;
   gap: 0.25rem;
@@ -540,5 +545,80 @@ form {
 
   .dialogo {
     padding: 1.25rem;
+  }
+}
+
+/* Demonstração */
+.visita {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--destaque);
+  border-radius: 12px;
+  background: var(--realce);
+}
+
+.visita h2 {
+  font-size: 1.25rem;
+}
+
+/* A região de status existe mesmo vazia; fora do fluxo, ela não soma um espaço ao quadro nem ao formulário. */
+.visita > [role='status']:empty,
+.acesso-formulario form > [role='status']:empty {
+  position: absolute;
+}
+
+.visita-espera,
+.visita-tempo {
+  font-size: 0.9375rem;
+}
+
+.visita-tempo {
+  color: var(--tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+/* O quadro da visita já explica a espera; o aviso geral, no alto da tela, diria o mesmo duas vezes. */
+body:has(.visita-espera) .aviso-servidor {
+  display: none;
+}
+
+.faixa-visita {
+  padding: 0.625rem 2.5rem;
+  border-bottom: 1px solid var(--linha);
+  background: var(--realce);
+  font-size: 0.875rem;
+}
+
+.exemplos {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--realce);
+}
+
+.exemplos ul {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.exemplos a {
+  display: inline-block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exemplos li span {
+  display: block;
+  color: var(--tinta-suave);
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 48rem) {
+  .faixa-visita {
+    padding: 0.5rem 1rem;
   }
 }

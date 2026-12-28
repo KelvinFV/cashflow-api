@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  # Só na main: em um branch com pull request, o mesmo commit rodaria duas vezes.
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Um push novo cancela a execução do anterior no mesmo branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cashflow
+          POSTGRES_PASSWORD: cashflow_local
+          POSTGRES_DB: cashflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cashflow -d cashflow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Os mesmos valores padrão dos testes. A senha é a de desenvolvimento, que já está no README.
+      DB_URL_TESTE: jdbc:postgresql://localhost:5432/cashflow_test
+      DB_USUARIO: cashflow
+      DB_SENHA: cashflow_local
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Testes
+        run: sh mvnw -B --no-transfer-progress test
+      - name: Resumo dos testes que falharam
+        if: failure()
+        run: grep -lE '<(failure|error)' target/surefire-reports/*.xml | xargs -r -n1 basename || true
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --run
+      - name: Build
+        # Endereço fictício: este build só confere se compila e não é publicado.
+        run: npm run build
+        env:
+          VITE_API_URL: https://api.exemplo.test
+          VITE_DEMO: 'true'
+
+  imagem:
+    name: Imagem com 512 MB
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cashflow
+          POSTGRES_PASSWORD: senha-so-do-ci
+          POSTGRES_DB: cashflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cashflow -d cashflow_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Montar a imagem
+        run: docker build -t cashflow-api backend
+      - name: Subir com 512 MB no perfil demo
+        # O segredo é sorteado a cada execução: a API recusa os valores que estão no repositório.
+        run: |
+          docker run -d --name api --network host --memory 512m --memory-swap 512m \
+            -e PORT=8090 \
+            -e SPRING_PROFILES_ACTIVE=demo \
+            -e DB_URL=jdbc:postgresql://localhost:5432/cashflow_ci \
+            -e DB_USUARIO=cashflow \
+            -e DB_SENHA=senha-so-do-ci \
+            -e JWT_SEGREDO="$(openssl rand -base64 48)" \
+            cashflow-api
+      - name: Esperar a saúde
+        run: |
+          for tentativa in $(seq 60); do
+            if curl -fsS http://localhost:8090/api/saude; then exit 0; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' api)" != true ]; then echo 'O contêiner parou.'; exit 1; fi
+            sleep 2
+          done
+          echo 'A API não respondeu em 2 minutos.'
+          exit 1
+      - name: Entrar como visitante e consultar um relatório
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -X POST http://localhost:8090/api/auth/visitante | jq -er .token)
+          mes=$(TZ=America/Sao_Paulo date +%Y-%m)
+          curl -fsS -H "Authorization: Bearer $token" "http://localhost:8090/api/relatorios/resumo?mes=$mes" \
+            | tee resumo.json
+          jq -e '.despesasCentavos > 0' resumo.json
+      - name: Parar com SIGTERM
+        run: |
+          docker stop --time 30 api
+          # 143 é a saída normal da JVM depois do SIGTERM. 137 seria morte forçada, por demora ou falta de memória.
+          test "$(docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' api)" = '143 false'
+      - name: Logs da API
+        if: failure()
+        run: |
+          docker inspect -f '{{json .State}}' api
+          docker logs api

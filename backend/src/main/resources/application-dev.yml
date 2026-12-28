@@ -1,4 +1,11 @@
 # Só para rodar na máquina local. Ativado pelo "mvnw spring-boot:run" (veja o pom.xml).
+#
+# Para testar a demo na máquina, use o perfil demo no lugar deste. Os dois juntos são recusados, porque a demo é pública
+# e o segredo daqui também. No PowerShell, dentro de backend/ (o JWT_SEGREDO é sorteado a cada vez):
+#   $env:DB_URL = 'jdbc:postgresql://localhost:5432/cashflow'
+#   $env:DB_USUARIO = 'cashflow'; $env:DB_SENHA = 'cashflow_local'
+#   $env:JWT_SEGREDO = "$(New-Guid)$(New-Guid)"
+#   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"
 spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/cashflow}

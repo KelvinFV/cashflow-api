@@ -83,6 +83,20 @@ class CorridasTest extends TesteComTransacoes {
         conferirCategoria(id, null, false);
     }
 
+    /** Quem exclui bloqueia a categoria e depois mexe na transação. Na ordem contrária, cada um esperaria o outro. */
+    @Test
+    void naoDeveDarDeadlockAoCategorizarATransacaoDeUmaCategoriaSendoExcluida() throws Exception {
+        long id = novaTransacao(ana, conta, "Feira", null, false);
+
+        MockHttpServletResponse edicao = disputar(
+                () -> jdbc.queryForList("select id from categorias where id = ? for update", mercado),
+                () -> pedir(PUT, TRANSACOES + "/" + id, campos("descricao", "Feira", "categoriaId", mercado)),
+                () -> jdbc.update("delete from transacoes where id = ?", id));
+
+        assertThat(edicao.getStatus()).as(corpo(edicao)).isEqualTo(404);
+        assertThat(contar("transacoes")).isZero();
+    }
+
     @Test
     void deveApagarRegraCriadaEnquantoACategoriaEraExcluida() throws Exception {
         MockHttpServletResponse exclusao = disputar(

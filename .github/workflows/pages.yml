@@ -1,0 +1,74 @@
+name: Publicar o site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'samples/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Uma publicação por vez. A que já começou termina, e só a mais nova espera na fila.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  sem-endereco-da-api:
+    name: Avisar que falta VITE_API_URL
+    if: vars.VITE_API_URL == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          mensagem='O site não foi publicado: falta a variável VITE_API_URL. Depois de publicar a API, crie-a em Settings > Secrets and variables > Actions > Variables, com o endereço https:// da API. Em Settings > Pages, escolha "GitHub Actions" como origem (Source). Depois, rode este workflow de novo.'
+          echo "::notice title=Site não publicado::$mensagem"
+          echo "$mensagem" >> "$GITHUB_STEP_SUMMARY"
+
+  montar:
+    name: Conferir e montar
+    if: vars.VITE_API_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --run
+      - run: npm run build
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_DEMO: 'true'
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/dist
+
+  publicar:
+    name: Publicar no GitHub Pages
+    needs: montar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+    steps:
+      - id: publicacao
+        uses: actions/deploy-pages@v5

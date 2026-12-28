@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "build:local": "tsc --noEmit && vite build --mode api-local",
+    "build": "tsc -b && vite build",
+    "build:local": "tsc -b && vite build --mode api-local",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest"
   },

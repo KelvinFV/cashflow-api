@@ -127,13 +127,18 @@ public abstract class TesteComTransacoes extends TesteDeIntegracao {
     /** Envia um arquivo e, se "dados" não for nulo, a parte JSON que o acompanha. */
     protected MockHttpServletResponse enviarArquivo(String rota, byte[] arquivo, Map<String, ?> dados, String token)
             throws Exception {
+        return executar(arquivo(rota, arquivo, dados, token));
+    }
+
+    protected MockMultipartHttpServletRequestBuilder arquivo(String rota, byte[] arquivo, Map<String, ?> dados,
+            String token) {
         MockMultipartHttpServletRequestBuilder pedido = multipart(rota)
                 .file(new MockMultipartFile("arquivo", "extrato.csv", "text/csv", arquivo));
         if (dados != null) {
             pedido.file(new MockMultipartFile("dados", "", MediaType.APPLICATION_JSON_VALUE,
                     json(dados).getBytes(StandardCharsets.UTF_8)));
         }
-        return mvc.perform(pedido.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andReturn().getResponse();
+        return pedido.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
     }
 
     /** Colunas data;descrição;valor, com cabeçalho e vírgula decimal. As trocas são pares de nome e valor. */

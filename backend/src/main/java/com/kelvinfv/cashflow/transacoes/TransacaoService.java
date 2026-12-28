@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.transacoes;
 
+import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import com.kelvinfv.cashflow.categorias.Categoria;
 import com.kelvinfv.cashflow.categorias.CategoriaService;
 import com.kelvinfv.cashflow.categorias.RegraService;
@@ -11,6 +12,7 @@ import com.kelvinfv.cashflow.comum.Textos;
 import com.kelvinfv.cashflow.comum.Violacoes;
 import com.kelvinfv.cashflow.contas.Conta;
 import com.kelvinfv.cashflow.contas.ContaRepository;
+import com.kelvinfv.cashflow.limites.EspacoDoBanco;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TransacaoService {
 
-    static final int MAXIMO_POR_USUARIO = 50_000;
+    static final int MAXIMO_POR_USUARIO = 10_000;
+    static final int MAXIMO_POR_VISITANTE = 650;
 
     private static final Sort MAIS_RECENTES = Sort.by(Sort.Direction.DESC, "data", "id");
 
@@ -37,14 +40,18 @@ public class TransacaoService {
     private final ContaRepository contas;
     private final CategoriaService categorias;
     private final RegraService regras;
+    private final UsuarioRepository usuarios;
+    private final EspacoDoBanco espaco;
     private final Clock clock;
 
     public TransacaoService(TransacaoRepository transacoes, ContaRepository contas, CategoriaService categorias,
-            RegraService regras, Clock clock) {
+            RegraService regras, UsuarioRepository usuarios, EspacoDoBanco espaco, Clock clock) {
         this.transacoes = transacoes;
         this.contas = contas;
         this.categorias = categorias;
         this.regras = regras;
+        this.usuarios = usuarios;
+        this.espaco = espaco;
         this.clock = clock;
     }
 
@@ -88,15 +95,26 @@ public class TransacaoService {
      * melhor que fazer um esperar pelo outro. O teto protege o espaço do banco e não precisa ser exato.
      */
     public void conferirTeto(int novas, Long usuarioId) {
-        if (novas > 0 && transacoes.countByUsuarioId(usuarioId) + novas > MAXIMO_POR_USUARIO) {
-            throw new ConflitoException("O máximo é de 50.000 transações por usuário, e ele seria ultrapassado. "
-                    + "Exclua algumas para continuar.");
+        if (novas == 0) {
+            return;
+        }
+        int maximo = usuarios.teto(usuarioId, MAXIMO_POR_USUARIO, MAXIMO_POR_VISITANTE);
+        if (transacoes.countByUsuarioId(usuarioId) + novas > maximo) {
+            throw new ConflitoException("O máximo é de " + Textos.comMilhar(maximo)
+                    + " transações por usuário, e ele seria ultrapassado. Exclua algumas para continuar.");
         }
     }
 
     @Transactional
     public TransacaoResponse editar(Long id, EdicaoTransacaoRequest pedido, Long usuarioId) {
+        // Categoria antes da transação, como na exclusão de categoria e de visitante. Ao contrário, daria deadlock.
+        if (pedido.categoriaId() != null) {
+            categorias.proteger(pedido.categoriaId(), usuarioId);
+        }
         Transacao transacao = transacoes.buscarParaEditar(id, usuarioId).orElseThrow(TransacaoService::naoEncontrada);
+        if (bytes(pedido.descricao()) > bytes(transacao.getDescricao())) {
+            espaco.conferir(usuarios.existsByIdAndVisitanteTrue(usuarioId));
+        }
         transacao.descrever(pedido.descricao());
         Long atual = transacao.getCategoria() == null ? null : transacao.getCategoria().getId();
         if (!Objects.equals(atual, pedido.categoriaId())) {
@@ -104,6 +122,11 @@ public class TransacaoService {
                     ? null : categorias.obter(pedido.categoriaId(), usuarioId));
         }
         return salvar(transacao);
+    }
+
+    /** A descrição é gravada também na forma normalizada. */
+    private static int bytes(String descricao) {
+        return Textos.bytes(descricao) + Textos.bytes(Textos.normalizar(descricao));
     }
 
     @Transactional

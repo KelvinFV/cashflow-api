@@ -6,7 +6,7 @@ import { iniciarSessao } from './api/sessao'
 import type { Transacao } from './api/tipos'
 import { App } from './App'
 
-const SESSAO = { token: 'token-a', expiraEm: '2030-01-01T00:00:00Z', usuario: { id: 1, nome: 'Ana', email: 'ana@exemplo.com' } }
+const SESSAO = { token: 'token-a', expiraEm: '2030-01-01T00:00:00Z', usuario: { id: 1, nome: 'Ana', email: 'ana@exemplo.com', visitante: false } }
 const MERCADO = { id: 1, nome: 'Mercado' }
 const LAZER = { id: 2, nome: 'Lazer' }
 const PADARIA: Transacao = {

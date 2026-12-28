@@ -1,4 +1,6 @@
 import { requisitar } from './cliente'
+import { ErroApi, ServidorDormindo } from './erros'
+import { servidor } from './servidor'
 import type {
   AnaliseCsv,
   Autenticacao,
@@ -37,11 +39,34 @@ import type {
 
 export const TAMANHO_DA_PAGINA = 20
 
+/**
+ * Espera a API responder, para o pedido seguinte já a encontrar de pé. Qualquer resposta dela serve, até um erro.
+ * Como é um GET, o cliente pode repeti-lo sem risco.
+ */
+async function acordarServidor(signal?: AbortSignal) {
+  try {
+    await requisitar('GET', '/api/saude', { publica: true, signal })
+  } catch (erro) {
+    if (!(erro instanceof ErroApi) || erro.status === 0 || erro instanceof ServidorDormindo) throw erro
+  }
+}
+
+/** Login e cadastro não se repetem, então o servidor precisa estar de pé antes. Se ele respondeu há pouco, está. */
+async function enviarAcesso(caminho: string, corpo: LoginRequest | CadastroRequest) {
+  if (!servidor.respondeuHaPouco()) await acordarServidor()
+  return requisitar<Autenticacao>('POST', caminho, { corpo, publica: true })
+}
+
 export const auth = {
-  entrar: (pedido: LoginRequest) =>
-    requisitar<Autenticacao>('POST', '/api/auth/login', { corpo: pedido, publica: true }),
-  cadastrar: (pedido: CadastroRequest) =>
-    requisitar<Autenticacao>('POST', '/api/auth/cadastro', { corpo: pedido, publica: true }),
+  entrar: (pedido: LoginRequest) => enviarAcesso('/api/auth/login', pedido),
+  cadastrar: (pedido: CadastroRequest) => enviarAcesso('/api/auth/cadastro', pedido),
+  /** Cada chamada cria um visitante. Por isso o POST sai uma vez só, e a espera pelo servidor vem antes dele. */
+  async visitar(signal: AbortSignal) {
+    await acordarServidor(signal)
+    // Quem cancelou durante a espera não pode deixar um visitante criado.
+    signal.throwIfAborted()
+    return requisitar<Autenticacao>('POST', '/api/auth/visitante', { publica: true, signal })
+  },
 }
 
 export const contas = {

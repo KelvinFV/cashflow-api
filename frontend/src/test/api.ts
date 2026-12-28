@@ -12,18 +12,23 @@ export interface Pedido {
   autorizacao: string | null
 }
 
-export type Resposta = [status: number, corpo?: unknown]
+export type Resposta = [status: number, corpo?: unknown, cabecalhos?: Record<string, string>]
 export type Rotas = Record<string, (pedido: Pedido) => Resposta | Promise<Resposta>>
 
 export const ANA: Autenticacao = {
   token: 'token-a',
   expiraEm: '2030-01-01T00:00:00Z',
-  usuario: { id: 1, nome: 'Ana', email: 'ana@exemplo.com' },
+  usuario: { id: 1, nome: 'Ana', email: 'ana@exemplo.com', visitante: false },
 }
 export const BIA: Autenticacao = {
   token: 'token-b',
   expiraEm: '2030-01-01T00:00:00Z',
-  usuario: { id: 2, nome: 'Bia', email: 'bia@exemplo.com' },
+  usuario: { id: 2, nome: 'Bia', email: 'bia@exemplo.com', visitante: false },
+}
+export const VISITANTE: Autenticacao = {
+  token: 'token-v',
+  expiraEm: '2030-01-01T00:00:00Z',
+  usuario: { id: 3, nome: 'Visitante', email: 'visitante@exemplo.com', visitante: true },
 }
 export const BANCO: Conta = { id: 5, nome: 'Banco', tipo: 'CORRENTE', criadoEm: '2026-01-01T00:00:00Z' }
 export const MERCADO: Categoria = { id: 1, nome: 'Mercado' }
@@ -88,6 +93,15 @@ export function respostaPresa() {
   return { espera, liberar: (...resposta: Resposta) => liberar(resposta) }
 }
 
+/** O fetch falha sem dizer por quê, com o navegador na internet: a hospedagem pode ter respondido sem CORS. */
+export const semResposta = () => Promise.reject<Resposta>(new TypeError('Failed to fetch'))
+
+/** O navegador sabe que está sem internet. */
+export function semRede() {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  return semResposta()
+}
+
 async function lerPartes(formulario: FormData) {
   const dados = formulario.get('dados')
   return {
@@ -123,8 +137,8 @@ export function simularApi(iniciais: Rotas = {}) {
       autorizacao: new Headers(opcoes?.headers).get('Authorization'),
     }
     pedidos.push(pedido)
-    const [status, corpo] = (await rotas[pedido.rota]?.(pedido)) ?? [404, { detail: 'Recurso não encontrado.' }]
-    return new Response(status === 204 ? null : JSON.stringify(corpo), { status })
+    const [status, corpo, headers] = (await rotas[pedido.rota]?.(pedido)) ?? [404, { detail: 'Recurso não encontrado.' }]
+    return new Response(status === 204 ? null : JSON.stringify(corpo), { status, headers })
   })
   return { rotas, pedidos, enviados: (rota: string) => pedidos.filter((pedido) => pedido.rota === rota) }
 }

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.kelvinfv.cashflow.auth.TokenService;
 import com.kelvinfv.cashflow.auth.Usuario;
 import com.kelvinfv.cashflow.auth.UsuarioRepository;
+import com.kelvinfv.cashflow.limites.LimitesDeAcesso;
 import com.zaxxer.hikari.HikariDataSource;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -35,6 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -70,6 +72,9 @@ public abstract class TesteDeIntegracao {
     protected TokenService tokens;
 
     @Autowired
+    protected LimitesDeAcesso limites;
+
+    @Autowired
     private JsonMapper json;
 
     @Autowired
@@ -94,6 +99,8 @@ public abstract class TesteDeIntegracao {
                 + "delete from transacoes; delete from regras; delete from categorias; delete from contas; "
                 + "delete from usuarios");
         relogio.reiniciar();
+        // Os testes saem todos do mesmo endereço, e os limites são os de produção.
+        limites.zerar();
     }
 
     /** Grava o usuário direto no banco, sem o custo do BCrypt. Não serve para testar login. */
@@ -102,7 +109,7 @@ public abstract class TesteDeIntegracao {
     }
 
     protected String tokenDe(Usuario usuario) {
-        return tokens.emitir(usuario.getId()).valor();
+        return tokens.emitir(usuario).valor();
     }
 
     protected String json(Map<String, ?> corpo) {
@@ -118,7 +125,7 @@ public abstract class TesteDeIntegracao {
         return requisicao(metodo, rota, token).contentType(MediaType.APPLICATION_JSON).content(json(corpo));
     }
 
-    protected MockHttpServletResponse executar(MockHttpServletRequestBuilder pedido) throws Exception {
+    protected MockHttpServletResponse executar(RequestBuilder pedido) throws Exception {
         return mvc.perform(pedido).andReturn().getResponse();
     }
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { formatarComSinal } from '../utils/dinheiro'
+import { EntradaDeVisitante } from './EntradaDeVisitante'
 import { Marca } from './Marca'
 
 /** Lançamentos inventados, só para ilustrar. */
@@ -12,10 +13,11 @@ const EXEMPLO = [
 
 interface Props {
   titulo: string
+  aviso?: ReactNode
   children: ReactNode
 }
 
-export function MolduraDeAcesso({ titulo, children }: Props) {
+export function MolduraDeAcesso({ titulo, aviso, children }: Props) {
   return (
     <div className="acesso">
       <title>{`${titulo} | CashFlow`}</title>
@@ -33,6 +35,8 @@ export function MolduraDeAcesso({ titulo, children }: Props) {
       </div>
       <main className="acesso-formulario">
         <h1>{titulo}</h1>
+        {aviso}
+        <EntradaDeVisitante />
         {children}
       </main>
     </div>

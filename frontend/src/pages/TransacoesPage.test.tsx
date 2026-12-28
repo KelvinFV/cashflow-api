@@ -5,7 +5,7 @@ import { queryClient } from '../api/queryClient'
 import { iniciarSessao } from '../api/sessao'
 import type { Transacao } from '../api/tipos'
 import { App } from '../App'
-import { ANA, BANCO, LAZER, MERCADO, PADARIA, pagina, respostaPresa, simularApi } from '../test/api'
+import { ANA, BANCO, LAZER, MERCADO, PADARIA, pagina, respostaPresa, semRede, simularApi } from '../test/api'
 import { respirar } from '../test/importacao'
 
 /** A consulta repete uma vez, após 1 s, antes de mostrar a falha. */
@@ -23,7 +23,7 @@ describe('API fora do ar', () => {
   it('mostra um aviso só e se recupera ao tentar de novo', async () => {
     const api = simularApi()
     const { ...noAr } = api.rotas
-    for (const rota of Object.keys(noAr)) api.rotas[rota] = () => Promise.reject(new TypeError('Failed to fetch'))
+    for (const rota of Object.keys(noAr)) api.rotas[rota] = semRede
     render(<App />)
 
     expect(await screen.findByRole('alert', undefined, COM_REPETICAO)).toHaveTextContent(

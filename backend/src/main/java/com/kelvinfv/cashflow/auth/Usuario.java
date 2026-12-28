@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "usuarios")
@@ -28,6 +29,10 @@ public class Usuario {
     @Column(name = "criado_em", nullable = false, updatable = false)
     private Instant criadoEm;
 
+    /** Criado pelo modo demo e apagado pela limpeza. Não entra com e-mail e senha. */
+    @Column(nullable = false, updatable = false)
+    private boolean visitante;
+
     protected Usuario() {
     }
 
@@ -36,6 +41,13 @@ public class Usuario {
         this.email = email;
         this.senhaHash = senhaHash;
         this.criadoEm = criadoEm;
+    }
+
+    /** O domínio .invalid é reservado e nunca recebe correio. A senha não é um hash, então nada confere com ela. */
+    public static Usuario visitante(Instant criadoEm) {
+        Usuario usuario = new Usuario("Visitante", "visitante-" + UUID.randomUUID() + "@demo.invalid", "!", criadoEm);
+        usuario.visitante = true;
+        return usuario;
     }
 
     public Long getId() {
@@ -56,5 +68,9 @@ public class Usuario {
 
     public Instant getCriadoEm() {
         return criadoEm;
+    }
+
+    public boolean isVisitante() {
+        return visitante;
     }
 }

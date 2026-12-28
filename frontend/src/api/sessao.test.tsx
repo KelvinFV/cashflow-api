@@ -139,6 +139,10 @@ it.each([
   iniciarSessao(ANA)
 
   await expect(enviar()).rejects.toThrow('Recusado.')
-  expect(api.pedidos.map(({ autorizacao }) => autorizacao)).toEqual([null])
+  // O primeiro só acorda o servidor.
+  expect(api.pedidos.map(({ rota, autorizacao }) => [rota, autorizacao])).toEqual([
+    ['GET /api/saude', null],
+    [`POST /api/auth/${nome}`, null],
+  ])
   expect(estadoDaSessao().sessao?.token).toBe('token-a')
 })

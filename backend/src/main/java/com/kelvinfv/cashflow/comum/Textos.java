@@ -1,5 +1,6 @@
 package com.kelvinfv.cashflow.comum;
 
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -41,6 +42,11 @@ public final class Textos {
         return texto.substring(inicio, fim);
     }
 
+    /** Com ponto de milhar, como em 50.000. */
+    public static String comMilhar(int numero) {
+        return String.format(Locale.ROOT, "%,d", numero).replace(',', '.');
+    }
+
     /**
      * Forma usada para comparar textos: maiúsculas, sem acento e com espaços simples.
      * Os resultados ficam gravados no banco; mudar esta regra exige recalcular as colunas *_normalizada.
@@ -49,6 +55,11 @@ public final class Textos {
         String separado = Normalizer.normalize(texto.toUpperCase(Locale.ROOT), Normalizer.Form.NFD);
         String semAcento = ACENTOS.matcher(separado).replaceAll("");
         return ESPACOS.matcher(semAcento).replaceAll(" ").strip();
+    }
+
+    /** Quanto o texto ocupa no banco, sem contar a compressão. */
+    public static int bytes(String texto) {
+        return texto.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static boolean espacoOuInvisivel(int c) {

@@ -83,15 +83,15 @@ class CorridasDeMetaTest extends TesteDoPainel {
         assertThat(responderDurante(() -> metas.criar(nova, ana.getId()), () -> criar(tokenBia)).getStatus())
                 .isEqualTo(201);
         assertThat(responderDurante(() -> metas.criar(nova, ana.getId()),
-                () -> pedir(POST, CONTAS, campos("nome", "Outra", "tipo", "CORRENTE"))).getStatus()).isEqualTo(201);
-        assertThat(responderDurante(() -> metas.criar(nova, ana.getId()),
                 () -> pedir(POST, TRANSACOES, campos("contaId", conta, "data", "2031-03-10", "descricao", "Feira",
                         "valorCentavos", -1, "categoriaId", mercado))).getStatus()).isEqualTo(201);
     }
 
-    /** O orçamento também tem teto e usa o mesmo bloqueio: espera a meta ser gravada, e depois é criado. */
+    /** O orçamento e a conta também têm teto e usam o mesmo bloqueio: esperam a meta ser gravada, e são criados. */
     @Test
-    void deveCriarOrcamentoDepoisDeEsperarACriacaoDaMeta() throws Exception {
+    void deveCriarOrcamentoEContaDepoisDeEsperarACriacaoDaMeta() throws Exception {
+        assertThat(disputar(() -> metas.criar(new MetaRequest("Outra", 100L, 0L, DIA), ana.getId()),
+                () -> pedir(POST, CONTAS, campos("nome", "Outra", "tipo", "CORRENTE"))).getStatus()).isEqualTo(201);
         assertThat(disputar(() -> metas.criar(new MetaRequest("Nova", 100L, 0L, DIA), ana.getId()),
                 () -> pedir(POST, ORCAMENTOS, campos("mes", "2031-03", "categoriaId", mercado,
                         "limiteCentavos", 1))).getStatus()).isEqualTo(201);

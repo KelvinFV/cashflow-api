@@ -1,0 +1,10 @@
+// O que roda no Node: os plugins, a configuração do Vite e os testes.
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "types": ["vite/client", "node"]
+  },
+  "include": ["plugins", "vite.config.ts", "src/vite-env.d.ts", "src/test", "src/**/*.test.ts", "src/**/*.test.tsx"],
+  "exclude": []
+}

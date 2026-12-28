@@ -89,6 +89,14 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
         return responder(Problemas.criar(HttpStatus.SERVICE_UNAVAILABLE, erro.getMessage()));
     }
 
+    @ExceptionHandler(MuitasTentativasException.class)
+    public ResponseEntity<Object> muitasTentativas(MuitasTentativasException erro) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(erro.getSegundos()))
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(Problemas.criar(HttpStatus.TOO_MANY_REQUESTS, erro.getMessage()));
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<Object> credenciaisInvalidas() {
         return responder(Problemas.criar(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos."));

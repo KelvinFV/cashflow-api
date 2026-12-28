@@ -4,7 +4,7 @@ import { beforeEach, expect, it } from 'vitest'
 import { iniciarSessao } from '../api/sessao'
 import type { Conta, ContaRequest } from '../api/tipos'
 import { App } from '../App'
-import { ANA, BANCO, PADARIA, pagina, simularApi } from '../test/api'
+import { ANA, BANCO, PADARIA, pagina, simularApi, type Resposta } from '../test/api'
 
 let contas: Conta[]
 
@@ -101,4 +101,19 @@ it('explica no diálogo que a conta em uso não pode ser apagada', async () => {
   await userEvent.click(dialogo().getByRole('button', { name: 'Cancelar' }))
   expect(screen.getByText('Banco')).toBeInTheDocument()
   expect(screen.queryByText('Conta apagada.')).not.toBeInTheDocument()
+})
+
+it.each<[string, Resposta, string]>([
+  ['o 409 do teto de contas', [409, { detail: 'Você chegou ao limite de 50 contas.' }], 'Você chegou ao limite de 50 contas.'],
+  ['o 503 do banco cheio', [503, { detail: 'A demonstração está cheia.' }], 'A demonstração está cheia.'],
+])('mostra no diálogo %s e guarda o que foi digitado', async (_, resposta, mensagem) => {
+  const api = simular()
+  api.rotas['POST /api/contas'] = () => resposta
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Nova conta' }))
+  await userEvent.type(dialogo().getByLabelText('Nome'), 'Mais uma{Enter}')
+  await waitFor(() => expect(dialogo().getByRole('alert').textContent).toBe(mensagem))
+  expect(dialogo().getByLabelText('Nome')).toHaveValue('Mais uma')
+  expect(screen.queryByText(/Acordando/)).not.toBeInTheDocument()
+  expect(api.enviados('POST /api/contas')).toHaveLength(1)
 })

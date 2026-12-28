@@ -70,7 +70,9 @@ public class AuthService {
     public AutenticacaoResponse entrar(LoginRequest pedido) {
         // Senha acima do limite seria truncada pelo BCrypt e poderia coincidir, então nunca é aceita.
         boolean senhaCabe = pedido.senha().getBytes(StandardCharsets.UTF_8).length <= MAXIMO_BYTES_SENHA;
-        Optional<Usuario> usuario = usuarios.buscarPorEmail(pedido.email()).filter(encontrado -> senhaCabe);
+        // Visitante não tem senha. Tratado como inexistente, também gasta o mesmo tempo no BCrypt.
+        Optional<Usuario> usuario = usuarios.buscarPorEmail(pedido.email())
+                .filter(encontrado -> senhaCabe && !encontrado.isVisitante());
         // Sempre calcula um BCrypt, para o tempo de resposta não revelar se o e-mail existe.
         boolean confere = encoder.matches(pedido.senha(), usuario.map(Usuario::getSenhaHash).orElse(hashFicticio));
         if (usuario.isEmpty() || !confere) {
@@ -86,8 +88,8 @@ public class AuthService {
                 .orElseThrow(() -> new InsufficientAuthenticationException("O usuário do token não existe mais"));
     }
 
-    private AutenticacaoResponse autenticar(Usuario usuario) {
-        TokenService.Token token = tokens.emitir(usuario.getId());
+    public AutenticacaoResponse autenticar(Usuario usuario) {
+        TokenService.Token token = tokens.emitir(usuario);
         return new AutenticacaoResponse(token.valor(), token.expiraEm(), UsuarioResponse.de(usuario));
     }
 }

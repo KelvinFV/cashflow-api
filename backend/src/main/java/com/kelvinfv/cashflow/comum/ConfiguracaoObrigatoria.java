@@ -3,6 +3,7 @@ package com.kelvinfv.cashflow.comum;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.context.EnvironmentAware;
@@ -17,6 +18,11 @@ import org.springframework.stereotype.Component;
 public class ConfiguracaoObrigatoria implements BeanFactoryPostProcessor, EnvironmentAware {
 
     static final int TAMANHO_MINIMO_SEGREDO = 32;
+
+    /** Quem conhece o segredo entra como qualquer usuário. Cada um destes só serve no próprio perfil. */
+    private static final Map<String, String> PERFIL_DO_SEGREDO_PUBLICO = Map.of(
+            "segredo-apenas-para-desenvolvimento-local", "dev",
+            "segredo-usado-somente-nos-testes-automatizados", "test");
 
     private Environment ambiente;
 
@@ -36,6 +42,13 @@ public class ConfiguracaoObrigatoria implements BeanFactoryPostProcessor, Enviro
             if (segredo.getBytes(StandardCharsets.UTF_8).length < TAMANHO_MINIMO_SEGREDO) {
                 problemas.add("JWT_SEGREDO precisa ter pelo menos " + TAMANHO_MINIMO_SEGREDO + " bytes");
             }
+            String perfil = PERFIL_DO_SEGREDO_PUBLICO.get(segredo);
+            if (perfil != null && !ambiente.matchesProfiles(perfil)) {
+                problemas.add("JWT_SEGREDO tem um valor público, que está no repositório. Gere outro");
+            }
+        }
+        if (ambiente.matchesProfiles("dev & demo")) {
+            problemas.add("os perfis dev e demo não podem ser usados juntos (veja application-dev.yml)");
         }
         if (!problemas.isEmpty()) {
             throw new IllegalStateException("Configuração inválida, a aplicação não vai subir: "

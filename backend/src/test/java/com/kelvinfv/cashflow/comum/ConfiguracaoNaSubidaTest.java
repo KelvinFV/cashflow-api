@@ -3,14 +3,20 @@ package com.kelvinfv.cashflow.comum;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kelvinfv.cashflow.CashflowApplication;
+import com.kelvinfv.cashflow.limites.LimitesProperties;
+import com.kelvinfv.cashflow.limites.OrigemDoPedido;
 import java.util.Arrays;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.StandardEnvironment;
 
 /** Sobe com o application.yml base, sem perfil e sem as variáveis de ambiente da máquina, e não toca no banco. */
@@ -20,11 +26,14 @@ class ConfiguracaoNaSubidaTest {
             "DB_URL=jdbc:postgresql://exemplo.test/banco",
             "DB_USUARIO=usuario",
             "DB_SENHA=senha-ficticia",
-            "JWT_SEGREDO=segredo-ficticio-com-mais-de-32-bytes"};
+            "JWT_SEGREDO=" + UUID.randomUUID()};
 
     private final ApplicationContextRunner base = new ApplicationContextRunner()
             .withInitializer(contexto -> contexto.getEnvironment().getPropertySources()
                     .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
+            // "10MB" e "30s" só são convertidos com isto, que a aplicação de verdade também usa.
+            .withInitializer(contexto -> contexto.getBeanFactory()
+                    .setConversionService(ApplicationConversionService.getSharedInstance()))
             .withInitializer(new ConfigDataApplicationContextInitializer());
 
     @Test
@@ -72,8 +81,22 @@ class ConfiguracaoNaSubidaTest {
         });
     }
 
+    /** O Neon dorme e derruba conexões após 5 minutos: o pool não pode guardá-las por mais tempo nem mantê-lo acordado. */
+    @Test
+    void deveSoltarAsConexoesParadasEEsperarOBancoAcordar() {
+        base.withUserConfiguration(SoOPacoteComum.class).withPropertyValues(VARIAVEIS).run(contexto -> {
+            String pool = "spring.datasource.hikari.";
+            assertThat(contexto.getEnvironment().getProperty(pool + "minimum-idle")).isEqualTo("0");
+            assertThat(contexto.getEnvironment().getProperty(pool + "idle-timeout")).isEqualTo("120000");
+            assertThat(contexto.getEnvironment().getProperty(pool + "keepalive-time")).isEqualTo("0");
+            assertThat(contexto.getEnvironment().getProperty(pool + "initialization-fail-timeout")).isEqualTo("60000");
+        });
+    }
+
     @Configuration
     @ComponentScan(basePackageClasses = ConfiguracaoObrigatoria.class)
+    @EnableConfigurationProperties(LimitesProperties.class)
+    @Import(OrigemDoPedido.class)
     static class SoOPacoteComum {
     }
 }

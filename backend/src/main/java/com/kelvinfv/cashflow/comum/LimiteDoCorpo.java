@@ -42,8 +42,17 @@ public class LimiteDoCorpo extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest requisicao, HttpServletResponse resposta, FilterChain filtros)
             throws ServletException, IOException {
         boolean grande = requisicao.getContentLengthLong() > MAXIMO_BYTES;
-        // Um byte além do limite basta para saber que passou, sem guardar o resto na memória.
-        byte[] corpo = grande ? null : requisicao.getInputStream().readNBytes(MAXIMO_BYTES + 1);
+        byte[] corpo;
+        try {
+            // Um byte além do limite basta para saber que passou, sem guardar o resto na memória.
+            corpo = grande ? null : requisicao.getInputStream().readNBytes(MAXIMO_BYTES + 1);
+        } catch (IOException erro) {
+            // Acabou o prazo (veja PrazoDoCorpo), e o Tomcat já respondeu 408.
+            if (resposta.isCommitted()) {
+                return;
+            }
+            throw erro;
+        }
         if (grande || corpo.length > MAXIMO_BYTES) {
             erros.resolveException(requisicao, resposta, null,
                     new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE));

@@ -3,7 +3,9 @@ package com.kelvinfv.cashflow.importacao;
 import com.kelvinfv.cashflow.auth.UsuarioRepository;
 import com.kelvinfv.cashflow.comum.ConflitoException;
 import com.kelvinfv.cashflow.comum.NaoEncontradoException;
+import com.kelvinfv.cashflow.comum.Textos;
 import com.kelvinfv.cashflow.comum.Violacoes;
+import com.kelvinfv.cashflow.limites.EspacoDoBanco;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -18,14 +20,18 @@ public class PerfilService {
 
     /** A análise compara o arquivo com todos os perfis: o teto mantém esse custo previsível. */
     static final int MAXIMO_POR_USUARIO = 50;
+    static final int MAXIMO_POR_VISITANTE = 5;
 
     private final PerfilRepository perfis;
     private final UsuarioRepository usuarios;
+    private final EspacoDoBanco espaco;
     private final Clock clock;
 
-    public PerfilService(PerfilRepository perfis, UsuarioRepository usuarios, Clock clock) {
+    public PerfilService(PerfilRepository perfis, UsuarioRepository usuarios, EspacoDoBanco espaco,
+            Clock clock) {
         this.perfis = perfis;
         this.usuarios = usuarios;
+        this.espaco = espaco;
         this.clock = clock;
     }
 
@@ -47,8 +53,9 @@ public class PerfilService {
         pedido.conferirCoerencia();
         // Sem o bloqueio, criações simultâneas contariam os mesmos perfis e passariam do teto.
         usuarios.bloquearUsuario(usuarioId);
-        if (perfis.countByUsuarioId(usuarioId) >= MAXIMO_POR_USUARIO) {
-            throw new ConflitoException("Você já tem " + MAXIMO_POR_USUARIO
+        int maximo = usuarios.teto(usuarioId, MAXIMO_POR_USUARIO, MAXIMO_POR_VISITANTE);
+        if (perfis.countByUsuarioId(usuarioId) >= maximo) {
+            throw new ConflitoException("Você já tem " + maximo
                     + " perfis, o máximo permitido. Exclua um para criar outro.");
         }
         return salvar(new Perfil(usuarioId, pedido.nome(), pedido.layout(), pedido.cabecalho(),
@@ -59,6 +66,9 @@ public class PerfilService {
     public PerfilResponse alterar(Long id, PerfilRequest pedido, Long usuarioId) {
         Perfil perfil = obter(id, usuarioId);
         pedido.conferirCoerencia();
+        if (bytes(pedido.nome(), pedido.cabecalho()) > bytes(perfil.getNome(), perfil.getCabecalho())) {
+            espaco.conferir(usuarios.existsByIdAndVisitanteTrue(usuarioId));
+        }
         perfil.alterar(pedido.nome(), pedido.layout(), pedido.cabecalho());
         return salvar(perfil);
     }
@@ -68,6 +78,11 @@ public class PerfilService {
         if (perfis.excluir(id, usuarioId) == 0) {
             throw naoEncontrado();
         }
+    }
+
+    private static int bytes(String nome, List<String> cabecalho) {
+        int doCabecalho = cabecalho == null ? 0 : cabecalho.stream().mapToInt(Textos::bytes).sum();
+        return Textos.bytes(nome) + doCabecalho;
     }
 
     private Perfil obter(Long id, Long usuarioId) {

@@ -92,7 +92,7 @@ export function abrir(rotas: Rotas = {}) {
   return api
 }
 
-export const semRede = () => Promise.reject<Resposta>(new TypeError('Failed to fetch'))
+export { semRede } from './api'
 
 export function recusa(campo: string, mensagem: string, status = 400): Resposta {
   return [status, { detail: 'Pedido inválido.', erros: [{ campo, mensagem }] }]
